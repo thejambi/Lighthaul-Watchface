@@ -266,6 +266,9 @@ static void make_offer(int from, int t, Contract *c) {
   c->pay = (int32_t)((160 + d * (0.7 + g_req * 0.2)) * (1 + (g_limit < 8 ? (8 - g_limit) * 0.06 : 0)) + 0.5);
 }
 
+// Watchface: a single offer, rolled on whatever the RNG stream is seeded to.
+void world_make_offer(int from, int to, Contract *out) { make_offer(from, to, out); }
+
 void world_make_contracts(int from, bool deep_license, uint16_t pay_pct, Contract out[3]) {
   int n = 0, guard = 0;
   bool used[MAX_STATIONS] = { false };

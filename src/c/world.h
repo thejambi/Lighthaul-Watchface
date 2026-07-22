@@ -42,5 +42,7 @@ float station_dist(int a, int b);
 int world_roll_dock_event(void);  // -1 = none
 // Fills out[3] with offers from `from`. pay_pct: dock-event pay multiplier ×100.
 void world_make_contracts(int from, bool deep_license, uint16_t pay_pct, Contract out[3]);
+// One offer from `from` to `to` off the current RNG stream (no pay_pct baked).
+void world_make_offer(int from, int to, Contract *out);
 // Compact map label: station name with the " Suffix" stripped.
 void station_short_name(int idx, char *out, size_t cap);

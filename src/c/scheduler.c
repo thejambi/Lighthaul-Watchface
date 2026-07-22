@@ -59,13 +59,13 @@ static void expected_seed(char *out, size_t cap) {
 // ---------------------------------------------------------------------------
 // Running bells
 // ---------------------------------------------------------------------------
-// The minute rotation shows offer (hour+minute)%3, so this is "whatever was
-// on screen when the bell struck" — and across hours it cycles all three.
+// The autopilot derives selection and offer window from the bell's own wall
+// time, so "whatever was on screen when the bell struck" replays exactly.
 static void run_slot(int slot) {
   int hour, min;
   if (g_sched.cadence == CAD_HALF) { hour = slot / 2; min = (slot % 2) * 30; }
   else { hour = slot; min = 0; }
-  auto_run_bell(g_cfg.dispatch, g_cfg.upgrades, (hour + min) % 3);
+  auto_run_bell(g_cfg.dispatch, g_cfg.upgrades, hour, min);
 }
 
 static void start_career(uint32_t today) {

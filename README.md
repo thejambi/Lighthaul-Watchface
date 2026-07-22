@@ -2,10 +2,13 @@
 
 The [Lighthaul](https://github.com/thejambi) star map as a Pebble watchface.
 Your ship flies itself: a fresh procedurally-generated map every day (shared
-daily seed — every pilot flies the same galaxy), a new destination contract
-highlighted every minute, and at every bell (hourly, or half-hourly) the ship
-performs the selected run — flight cutscene, twin-paradox clocks and all —
-then refuels and shops the dock's outfitter on its own.
+daily seed — every pilot flies the same galaxy), and every reachable port
+carries a contract each bell window — the minute hand walks the whole board,
+sweeping the gold route to a different destination every minute. At every
+bell (hourly, or half-hourly) the ship performs the selected run — flight
+cutscene, twin-paradox clocks and all — then refuels and shops the dock's
+outfitter on its own. Offers are stateless: seeded from (map, day, window,
+route), so missed bells replay identically and nothing needs persisting.
 
 Each day is one complete career: start at dawn with $450 and a stock Courier,
 end the day ranked. At midnight the day folds into your all-time records

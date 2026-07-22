@@ -56,7 +56,6 @@ typedef struct {
 } Game;
 
 extern Game g;
-extern Contract g_offers[3];
 
 // The auto-run flight plan: a burn→cruise→brake profile at the hardest proper
 // acceleration the cargo's g-rating (through your dampers) tolerates. The

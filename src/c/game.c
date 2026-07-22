@@ -3,7 +3,6 @@
 #include "fastmath.h"
 
 Game g;
-Contract g_offers[3];
 RunResult g_last;
 
 const UpgradeDef UPGRADES[N_UPGRADES] = {
@@ -259,10 +258,9 @@ void game_resolve(const Contract *c) {
   g_stations[c->to].last_visit = g.uni_time;
   g.station = c->to;
 
-  // the next dock's economy and offer board come off the same seeded stream
+  // the next dock's economy comes off the seeded stream; the offer board is
+  // stateless (see offers.c) and needs no roll here
   g.dock_event = world_roll_dock_event();
-  uint16_t pay_pct = g.dock_event >= 0 ? DOCK_EVENTS[g.dock_event].pay_pct : 100;
-  world_make_contracts(g.station, g.deep_license, pay_pct, g_offers);
   g.rng_state = rng_get_state();
   game_save();
 }
@@ -380,8 +378,6 @@ void game_new(const char *seed_or_null) {
   g.dock_event = -1;
   world_build(g.seed);
   g.dock_event = world_roll_dock_event();
-  uint16_t pay_pct = g.dock_event >= 0 ? DOCK_EVENTS[g.dock_event].pay_pct : 100;
-  world_make_contracts(0, false, pay_pct, g_offers);
   g.rng_state = rng_get_state();
   game_save();
 }
@@ -401,12 +397,12 @@ bool game_init(void) {
   memset(&g, 0, sizeof g);   // fields appended since a save was written stay 0
   memset(&g_rec, 0, sizeof g_rec);
   if (persist_exists(KEY_RECORDS)) persist_read_data(KEY_RECORDS, &g_rec, sizeof g_rec);
+  if (persist_exists(KEY_OFFERS)) persist_delete(KEY_OFFERS);   // pre-board saves
   if (persist_exists(KEY_VERSION) && persist_read_int(KEY_VERSION) == SAVE_VERSION &&
-      persist_exists(KEY_GAME) && persist_exists(KEY_OFFERS)) {
+      persist_exists(KEY_GAME)) {
     persist_read_data(KEY_GAME, &g, sizeof g);
     world_build(g.seed);
-    rng_set_state(g.rng_state);   // resume the contract stream where it left off
-    persist_read_data(KEY_OFFERS, g_offers, sizeof g_offers);
+    rng_set_state(g.rng_state);   // resume the event stream where it left off
     if (persist_exists(KEY_VISITS)) {
       float visits[MAX_STATIONS];
       persist_read_data(KEY_VISITS, visits, sizeof visits);
@@ -420,7 +416,6 @@ bool game_init(void) {
 void game_save(void) {
   persist_write_int(KEY_VERSION, SAVE_VERSION);
   persist_write_data(KEY_GAME, &g, sizeof g);
-  persist_write_data(KEY_OFFERS, g_offers, sizeof g_offers);
   float visits[MAX_STATIONS];
   for (int i = 0; i < MAX_STATIONS; i++)
     visits[i] = i < g_n_stations ? g_stations[i].last_visit : -1;

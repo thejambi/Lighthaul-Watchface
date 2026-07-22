@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "scheduler.h"
 #include "autopilot.h"
+#include "offers.h"
 
 // The watchface: the docked star map as a clock. The gold route sweeps to a
 // new offer every minute; on the hour the ship flies it. One window, five
@@ -29,8 +30,6 @@ static uint8_t s_batt = 100;
 static const char *WD[7] = { "SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT" };
 static const char *MO[12] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
                               "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };
-
-static int cur_sel(void) { return (s_hour + s_min) % 3; }
 
 static void fmt_time(char *buf, size_t cap) {
   int h = s_hour;
@@ -287,25 +286,27 @@ static void draw_map(GContext *ctx, GRect b) {
   GRect map_area = GRect(inset, top_h + 2, b.size.w - 2 * inset,
                          b.size.h - top_h - bot_h - 2);
   Proj pj = make_proj(map_area);
-  int sel = cur_sel();
+
+  // the minute's offer, off the windowed all-destinations board
+  Contract oc;
+  offers_get(offers_sel(s_hour, s_min), offers_window(s_hour, s_min), &oc);
 
   // --- selected route (under the dots)
   GPoint here = proj_of(&pj, g.station);
-  GPoint dst = proj_of(&pj, g_offers[sel].to);
+  GPoint dst = proj_of(&pj, oc.to);
   graphics_context_set_stroke_color(ctx, COL_GOLD);
   graphics_context_set_stroke_width(ctx, 2);
   graphics_draw_line(ctx, here, dst);
 
-  // --- stations
+  // --- stations: every port is an offer now, so dots stay plain — only the
+  // minute's target gets the cyan halo
   for (int i = 0; i < g_n_stations; i++) {
     Station *s = &g_stations[i];
     if (s->deep && !g.deep_license) continue;
-    bool is_target = g_offers[sel].to == i;
+    bool is_target = oc.to == i;
     bool is_here = (i == (int)g.station);
     if (s->deep && !g_cfg.show_signposts && !is_target && !is_here) continue;
     GPoint p = proj_of(&pj, i);
-    bool is_offer = false;
-    for (int o = 0; o < 3; o++) if (g_offers[o].to == i) is_offer = true;
     if (s->deep) {
       int r = (is_target || is_here) ? 3 : 2;
       graphics_context_set_fill_color(ctx, is_here ? COL_GOLD
@@ -325,9 +326,6 @@ static void draw_map(GContext *ctx, GRect b) {
     } else if (is_target) {
       graphics_context_set_fill_color(ctx, COL_CYAN);
       graphics_fill_circle(ctx, p, 4);
-    } else if (is_offer) {
-      graphics_context_set_fill_color(ctx, COL_BLUE);
-      graphics_fill_circle(ctx, p, 3);
     } else {
       graphics_context_set_fill_color(ctx, GColorWhite);
       graphics_fill_circle(ctx, p, 2);
@@ -370,7 +368,7 @@ static void draw_map(GContext *ctx, GRect b) {
   graphics_context_set_stroke_width(ctx, 1);
   graphics_draw_line(ctx, GPoint(inset, y), GPoint(b.size.w - inset, y));
 
-  Contract *c = &g_offers[sel];
+  Contract *c = &oc;
   char cn[NAME_LEN];
   station_short_name(c->to, cn, sizeof cn);
   snprintf(buf, sizeof buf, "%s > %s", c->type == 0 ? "CARGO" : "PAX", cn);

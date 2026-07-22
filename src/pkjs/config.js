@@ -39,7 +39,7 @@ module.exports = [
         messageKey: 'Dispatch',
         defaultValue: '1',
         label: 'Dispatch',
-        description: 'Which of the three offers the ship flies at the bell. "Selected" is whatever the minute rotation shows.',
+        description: 'Which offer the ship flies at the bell. Every port carries a contract each window; "Selected" is whatever the minute rotation shows.',
         options: [
           { label: 'Selected, no matter what', value: '0' },
           { label: 'Selected, fall back if doomed', value: '1' },
