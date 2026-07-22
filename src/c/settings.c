@@ -7,6 +7,7 @@ static void (*s_cb)(bool seed_changed);
 
 static void defaults(void) {
   memset(&g_cfg, 0, sizeof g_cfg);
+  g_cfg.version = SETTINGS_VERSION;
   g_cfg.face_mode = FMODE_GAME;
   g_cfg.cadence = CAD_HOURLY;
   g_cfg.dispatch = DSP_FALLBACK;
@@ -51,6 +52,7 @@ static void inbox(DictionaryIterator *it, void *ctx) {
     strncpy(g_cfg.fixed_seed, t->value->cstring, sizeof g_cfg.fixed_seed - 1);
     g_cfg.fixed_seed[sizeof g_cfg.fixed_seed - 1] = 0;
   }
+  g_cfg.version = SETTINGS_VERSION;
   persist_write_data(KEY_SETTINGS, &g_cfg, sizeof g_cfg);
   bool seed_changed = old.seed_mode != g_cfg.seed_mode ||
                       strcmp(old.fixed_seed, g_cfg.fixed_seed) != 0;
@@ -60,9 +62,15 @@ static void inbox(DictionaryIterator *it, void *ctx) {
 void settings_init(void (*cb)(bool seed_changed)) {
   s_cb = cb;
   defaults();
-  if (persist_exists(KEY_SETTINGS) &&
-      persist_get_size(KEY_SETTINGS) == (int)sizeof g_cfg)
-    persist_read_data(KEY_SETTINGS, &g_cfg, sizeof g_cfg);
+  // Older (shorter) blobs read over the defaults and stop where they end, so
+  // fields added since then keep their defaults. Never read a longer blob or
+  // a foreign version.
+  int n = persist_exists(KEY_SETTINGS) ? persist_get_size(KEY_SETTINGS) : 0;
+  if (n > 0 && n <= (int)sizeof g_cfg) {
+    Settings tmp = g_cfg;
+    persist_read_data(KEY_SETTINGS, &tmp, n);
+    if (tmp.version == SETTINGS_VERSION) g_cfg = tmp;
+  }
   app_message_register_inbox_received(inbox);
   app_message_open(512, 64);
 }

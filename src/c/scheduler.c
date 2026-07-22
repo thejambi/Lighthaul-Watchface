@@ -130,12 +130,23 @@ void scheduler_boot(bool had_save) {
   uint32_t today = day_of(t);
 
   memset(&g_sched, 0, sizeof g_sched);
+  g_sched.version = SCHED_VERSION;
   g_sched.last_slot = -1;
   g_sched.cadence = g_cfg.cadence;
   g_sched.day_key = today;
-  bool had_sched = persist_exists(KEY_SCHED) &&
-                   persist_get_size(KEY_SCHED) == (int)sizeof g_sched;
-  if (had_sched) persist_read_data(KEY_SCHED, &g_sched, sizeof g_sched);
+  // Older (shorter) blobs read over the defaults; appended fields keep them.
+  bool had_sched = false;
+  int n = persist_exists(KEY_SCHED) ? persist_get_size(KEY_SCHED) : 0;
+  if (n > 0 && n <= (int)sizeof g_sched) {
+    SchedState tmp = g_sched;
+    persist_read_data(KEY_SCHED, &tmp, n);
+    if (tmp.version == SCHED_VERSION) { g_sched = tmp; had_sched = true; }
+  }
+  if (!had_sched && had_save) {
+    // schedule state lost under a live career (e.g. layout change): pick up
+    // from this moment rather than re-running the whole day onto it
+    g_sched.last_slot = slot_of(t);
+  }
 
   if (g_sched.cadence != g_cfg.cadence) {   // changed on the phone while away
     g_sched.cadence = g_cfg.cadence;
@@ -165,6 +176,9 @@ void scheduler_boot(bool had_save) {
     g_sched.last_slot = slot_of(t);
   }
 
+#ifdef DEV_FAST_BELLS
+  g_sched.last_slot = slot_of(t);   // dev: skip the backlog, live bells only
+#endif
   scheduler_save();
   pump_start();
 }
@@ -219,5 +233,6 @@ void scheduler_apply_cadence(void) {
 }
 
 void scheduler_save(void) {
+  g_sched.version = SCHED_VERSION;
   persist_write_data(KEY_SCHED, &g_sched, sizeof g_sched);
 }

@@ -614,7 +614,7 @@ static void draw_info_overlay(GContext *ctx, GRect b) {
   s_w = box.size.w - 10;
   int y = box.origin.y - 2;
   int lh = 14;
-  bool tall = !compact && !round;        // emery-class: room for two more lines
+  bool tall = !compact;                  // emery/gabbro: room for two more lines
   const char *hdr_font = round ? FONT_KEY_GOTHIC_14_BOLD : FONT_KEY_GOTHIC_18_BOLD;
   int hdr_h = round ? 16 : 20;
   char buf[96], t1[20], t2[20];

@@ -7,9 +7,13 @@
 
 typedef enum { SCHED_IDLE, SCHED_RAN, SCHED_NEWDAY } SchedEvent;
 
+// Persisted whole. APPEND-ONLY, like Settings: new fields at the end, older
+// saves stop short and keep defaults. Bump SCHED_VERSION only on reorder.
+#define SCHED_VERSION 1
 typedef struct {
-  int16_t last_slot;            // last processed bell slot of day_key, -1 none
+  uint8_t version;
   uint8_t cadence;              // cadence the slots were counted in
+  int16_t last_slot;            // last processed bell slot of day_key, -1 none
   uint32_t day_key;             // yyyymmdd this career belongs to
   uint16_t streak;              // consecutive days flown
   uint32_t prev_day_key;        // finished day, for the summary card

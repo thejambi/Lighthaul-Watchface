@@ -13,7 +13,13 @@ enum { SEED_DAILY, SEED_FIXED };
 enum { DATE_DAYNUM, DATE_MONTHDAY, DATE_OFF };          // "WED 22" / "JUL 22"
 enum { VIBE_OFF, VIBE_DELIVERY, VIBE_RECORDS };
 
+// Persisted whole. APPEND-ONLY: new fields go at the end and must treat 0 as
+// a sane value or be defaulted before the partial read (see settings_init) —
+// older saves simply stop short and leave them at their defaults. Bump
+// SETTINGS_VERSION only if existing fields ever move or change meaning.
+#define SETTINGS_VERSION 1
 typedef struct {
+  uint8_t version;
   uint8_t face_mode;             // FMODE_CHART: sim runs underneath, unshown
   uint8_t cadence, dispatch, cutscene, upgrades;
   uint8_t seed_mode;
