@@ -15,6 +15,17 @@ module.exports = [
       { type: 'heading', defaultValue: 'Operations' },
       {
         type: 'select',
+        messageKey: 'FaceMode',
+        defaultValue: '0',
+        label: 'Face mode',
+        description: 'Chart only hides the economy — no pay, credits, or fuel. The map still lives: ports rotate every minute, the ship hops at every bell, and the freed text shows your steps, distance, and heart rate.',
+        options: [
+          { label: 'Full game', value: '0' },
+          { label: 'Chart only', value: '1' }
+        ]
+      },
+      {
+        type: 'select',
         messageKey: 'Cadence',
         defaultValue: '0',
         label: 'Run a contract',

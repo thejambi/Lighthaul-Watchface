@@ -4,6 +4,7 @@
 // All watchface behavior dials, configured through Clay on the phone and
 // persisted on the watch. Defaults live in settings_init().
 
+enum { FMODE_GAME, FMODE_CHART };                       // full game / chart skin
 enum { CAD_HOURLY, CAD_HALF };                          // bell cadence
 enum { DSP_SELECTED, DSP_FALLBACK, DSP_BESTPAY, DSP_SAFEST };
 enum { CUT_FULL, CUT_RESULTS, CUT_SILENT };             // what a live bell shows
@@ -13,6 +14,7 @@ enum { DATE_DAYNUM, DATE_MONTHDAY, DATE_OFF };          // "WED 22" / "JUL 22"
 enum { VIBE_OFF, VIBE_DELIVERY, VIBE_RECORDS };
 
 typedef struct {
+  uint8_t face_mode;             // FMODE_CHART: sim runs underneath, unshown
   uint8_t cadence, dispatch, cutscene, upgrades;
   uint8_t seed_mode;
   char fixed_seed[10];

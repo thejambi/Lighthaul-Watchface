@@ -22,6 +22,7 @@
       "watchface": true
     },
     "messageKeys": [
+      "FaceMode",
       "Cadence",
       "Dispatch",
       "Cutscene",

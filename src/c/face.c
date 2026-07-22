@@ -43,6 +43,48 @@ static void fmt_time(char *buf, size_t cap) {
 
 static double ease(double t) { return t * t * (3 - 2 * t); }   // smoothstep
 
+static bool chart_mode(void) { return g_cfg.face_mode == FMODE_CHART; }
+
+// ---------------------------------------------------------------------------
+// Health — chart mode trades the economy readouts for the pilot's own body.
+// Values are peeked at draw time; the minute tick is refresh enough.
+// ---------------------------------------------------------------------------
+static void fmt_thousands(char *buf, size_t cap, int v) {
+  if (v >= 1000) snprintf(buf, cap, "%d,%03d", v / 1000, v % 1000);
+  else snprintf(buf, cap, "%d", v);
+}
+
+#if defined(PBL_HEALTH)
+static int steps_today(void) {
+  return (int)health_service_sum_today(HealthMetricStepCount);
+}
+static int walked_m_today(void) {
+  return (int)health_service_sum_today(HealthMetricWalkedDistanceMeters);
+}
+static int kcal_today(void) {
+  return (int)health_service_sum_today(HealthMetricActiveKCalories);
+}
+static int step_goal(void) {
+  time_t start = time_start_of_today();
+  HealthValue avg = health_service_sum_averaged(HealthMetricStepCount,
+      start, start + SECONDS_PER_DAY, HealthServiceTimeScopeDaily);
+  return avg >= 500 ? (int)avg : 10000;   // no history yet: a classic 10k
+}
+static int hr_bpm(void) {
+#if PBL_API_EXISTS(health_service_peek_current_value)
+  return (int)health_service_peek_current_value(HealthMetricHeartRateBPM);
+#else
+  return 0;
+#endif
+}
+#else
+static int steps_today(void)    { return 0; }
+static int walked_m_today(void) { return 0; }
+static int kcal_today(void)     { return 0; }
+static int step_goal(void)      { return 10000; }
+static int hr_bpm(void)         { return 0; }
+#endif
+
 // ---------------------------------------------------------------------------
 // Scene switching
 // ---------------------------------------------------------------------------
@@ -67,7 +109,8 @@ static void flight_tick(void *ctx) {
   s_elapsed += FLIGHT_TICK_MS;
   if (s_elapsed >= FLIGHT_MS + 400) {    // hold the final frame a beat
     s_timer = NULL;
-    enter_card(MODE_RESULTS, RESULTS_MS);
+    if (chart_mode()) back_to_map(NULL); // no invoice to read
+    else enter_card(MODE_RESULTS, RESULTS_MS);
     return;
   }
   if (s_layer) layer_mark_dirty(s_layer);
@@ -87,6 +130,11 @@ static void enter_flight(void) {
 
 static void do_vibe(void) {
   if (quiet_time_is_active()) return;
+  if (chart_mode()) {
+    // outcomes are hidden, so a hop is just a hop: one quiet pulse
+    if (g_cfg.vibe_mode == VIBE_DELIVERY) vibes_short_pulse();
+    return;
+  }
   if (g_cfg.vibe_mode == VIBE_DELIVERY) {
     if (g_last.ok) vibes_double_pulse();
     else vibes_short_pulse();
@@ -99,12 +147,14 @@ void face_show_run(void) {
   do_vibe();
   if (!s_layer) return;
   if (g_cfg.cutscene == CUT_FULL) enter_flight();
-  else if (g_cfg.cutscene == CUT_RESULTS) enter_card(MODE_RESULTS, RESULTS_MS);
+  else if (g_cfg.cutscene == CUT_RESULTS && !chart_mode())
+    enter_card(MODE_RESULTS, RESULTS_MS);
   else layer_mark_dirty(s_layer);
 }
 
 void face_show_summary(void) {
   if (!s_layer) return;
+  if (chart_mode()) { layer_mark_dirty(s_layer); return; }   // all ledger — skip
   enter_card(MODE_SUMMARY, SUMMARY_MS);
 }
 
@@ -201,17 +251,24 @@ static void draw_map(GContext *ctx, GRect b) {
     }
   }
 
-  // --- vitals: where you're docked, the wallet, the day's deliveries
+  // --- vitals: where you're docked — plus the ledger, or your pulse
   char nm[NAME_LEN];
   station_short_name(g.station, nm, sizeof nm);
-  snprintf(buf, sizeof buf, "@%s  $%ld  x%d", nm, (long)g.credits, g.deliveries);
+  if (chart_mode()) {
+    int hr = hr_bpm();
+    if (hr > 0) snprintf(buf, sizeof buf, "@%s  %dbpm", nm, hr);
+    else snprintf(buf, sizeof buf, "@%s", nm);
+  } else {
+    snprintf(buf, sizeof buf, "@%s  $%ld  x%d", nm, (long)g.credits, g.deliveries);
+  }
   graphics_context_set_text_color(ctx, COL_DIM);
   graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
                      GRect(inset, top_h - 18, b.size.w - 2 * inset, 16),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 
-  // --- fuel gauge: a thin gold line, full tank = full width
-  float frac = g.fuel / tank_cap();
+  // --- the thin gold line: fuel tank, or today's steps against your average
+  float frac = chart_mode() ? (float)steps_today() / step_goal()
+                            : g.fuel / tank_cap();
   if (frac > 1) frac = 1;
   if (frac < 0) frac = 0;
   int gx0 = round ? 40 : 2, gw = b.size.w - 2 * gx0;
@@ -322,18 +379,32 @@ static void draw_map(GContext *ctx, GRect b) {
                        GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
     l2 += 16;
   }
-  RunPlan p = game_plan(c);
-  bool ok = p.deadline_ok && p.aging_ok && p.retire_ok;
-  if (round || compact)
-    snprintf(buf, sizeof buf, "$%ld  %dg  %dly  %s",
-             (long)contract_pay(c), c->g_limit, (int)(c->d + 0.5f), ok ? "OK" : "!!");
-  else
-    snprintf(buf, sizeof buf, "$%ld  %dg  %dly  DL%d  %s",
-             (long)contract_pay(c), c->g_limit, (int)(c->d + 0.5f),
-             (int)(c->deadline + 0.5f), ok ? "OK" : "!!");
-  graphics_context_set_text_color(ctx, ok ? COL_GOOD : COL_BAD);
-  graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
+  if (chart_mode()) {
+    // the route stays, the invoice goes: your own legs, not the ship's
+    char st[16], km[16];
+    fmt_thousands(st, sizeof st, steps_today());
+    fmt1(km, sizeof km, walked_m_today() / 1000.0);
+    if (round || compact)
+      snprintf(buf, sizeof buf, "%s steps  %skm", st, km);
+    else
+      snprintf(buf, sizeof buf, "%s steps  %skm  %dkcal", st, km, kcal_today());
+    graphics_context_set_text_color(ctx, COL_GOOD);
+    graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                       GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
+  } else {
+    RunPlan p = game_plan(c);
+    bool ok = p.deadline_ok && p.aging_ok && p.retire_ok;
+    if (round || compact)
+      snprintf(buf, sizeof buf, "$%ld  %dg  %dly  %s",
+               (long)contract_pay(c), c->g_limit, (int)(c->d + 0.5f), ok ? "OK" : "!!");
+    else
+      snprintf(buf, sizeof buf, "$%ld  %dg  %dly  DL%d  %s",
+               (long)contract_pay(c), c->g_limit, (int)(c->d + 0.5f),
+               (int)(c->deadline + 0.5f), ok ? "OK" : "!!");
+    graphics_context_set_text_color(ctx, ok ? COL_GOOD : COL_BAD);
+    graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                       GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
+  }
 
   // round screens: date rides the bottom arc
   if (round && g_cfg.date_format != DATE_OFF) {
@@ -523,6 +594,33 @@ static void draw_info(GContext *ctx, GRect b) {
   int lh = compact ? 14 : 16;
   char buf[96], t1[20];
   int y = card_top(ctx, b);
+
+  if (chart_mode()) {
+    // the pilot's own log: legs walked, not legs flown
+    fmt_thousands(t1, sizeof t1, steps_today());
+    snprintf(buf, sizeof buf, "%s steps", t1);
+    line(ctx, &y, buf, COL_GOLD, FONT_KEY_GOTHIC_28_BOLD, compact ? 28 : 32);
+    fmt1(t1, sizeof t1, walked_m_today() / 1000.0);
+    snprintf(buf, sizeof buf, "%s km walked", t1);
+    line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
+    snprintf(buf, sizeof buf, "%d active kcal", kcal_today());
+    line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
+    int hr = hr_bpm();
+    if (hr > 0) {
+      snprintf(buf, sizeof buf, "heart %d bpm", hr);
+      line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
+    }
+    fmt_thousands(t1, sizeof t1, step_goal());
+    snprintf(buf, sizeof buf, "daily average %s", t1);
+    line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh + 2);
+    char nm[NAME_LEN];
+    station_short_name(g.station, nm, sizeof nm);
+    snprintf(buf, sizeof buf, "docked at %s", nm);
+    line(ctx, &y, buf, COL_CYAN, FONT_KEY_GOTHIC_14, lh);
+    snprintf(buf, sizeof buf, "map: %s", g.seed);
+    line(ctx, &y, buf, COL_FAINT, FONT_KEY_GOTHIC_14, lh);
+    return;
+  }
 
   line(ctx, &y, rank_for(g.credits), COL_GOLD, FONT_KEY_GOTHIC_28_BOLD, compact ? 26 : 30);
   snprintf(buf, sizeof buf, "$%ld   x%d, %d failed",

@@ -29,11 +29,23 @@ If the face wasn't running (other watchface, watch off), missed bells are
 simulated silently on return — the day's state always matches the time of
 day, and daily-seed pilots stay comparable.
 
+## Chart-only mode
+
+For a quieter wrist there's a second face mode: the star chart without the
+economy. Ports still rotate every minute and the ship still hops at every
+bell (flight cutscene included), but no pay, credits, or fuel are shown —
+the freed text carries your steps and distance, the gold gauge becomes
+step-goal progress against your 30-day average, the vitals line shows your
+heart rate where the ledger was, and tap brings a health card instead of the
+ledger. The simulation keeps running silently underneath, so you can switch
+modes any time without losing the career.
+
 ## Settings (Clay, no hosted page)
 
-Run cadence, dispatch strategy (selected / selected-with-fallback / best pay /
-safest), cutscene verbosity, auto-upgrade strategy, daily vs fixed seed,
-date format, battery & comms indicators, vibes (always silent in Quiet Time).
+Face mode (full game / chart only), run cadence, dispatch strategy (selected /
+selected-with-fallback / best pay / safest), cutscene verbosity, auto-upgrade
+strategy, daily vs fixed seed, date format, battery & comms indicators, vibes
+(always silent in Quiet Time).
 
 ## Building
 

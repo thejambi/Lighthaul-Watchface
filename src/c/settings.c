@@ -7,6 +7,7 @@ static void (*s_cb)(bool seed_changed);
 
 static void defaults(void) {
   memset(&g_cfg, 0, sizeof g_cfg);
+  g_cfg.face_mode = FMODE_GAME;
   g_cfg.cadence = CAD_HOURLY;
   g_cfg.dispatch = DSP_FALLBACK;
   g_cfg.cutscene = CUT_FULL;
@@ -30,6 +31,7 @@ static int tup_int(DictionaryIterator *it, uint32_t key, int fallback) {
 
 static void inbox(DictionaryIterator *it, void *ctx) {
   Settings old = g_cfg;
+  g_cfg.face_mode    = tup_int(it, MESSAGE_KEY_FaceMode, g_cfg.face_mode);
   g_cfg.cadence      = tup_int(it, MESSAGE_KEY_Cadence, g_cfg.cadence);
   g_cfg.dispatch     = tup_int(it, MESSAGE_KEY_Dispatch, g_cfg.dispatch);
   g_cfg.cutscene     = tup_int(it, MESSAGE_KEY_Cutscene, g_cfg.cutscene);
