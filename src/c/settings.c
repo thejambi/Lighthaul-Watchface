@@ -1,0 +1,64 @@
+#include "settings.h"
+
+Settings g_cfg;
+static void (*s_cb)(bool seed_changed);
+
+#define KEY_SETTINGS 20
+
+static void defaults(void) {
+  memset(&g_cfg, 0, sizeof g_cfg);
+  g_cfg.cadence = CAD_HOURLY;
+  g_cfg.dispatch = DSP_FALLBACK;
+  g_cfg.cutscene = CUT_FULL;
+  g_cfg.upgrades = UPG_PRIORITY;
+  g_cfg.seed_mode = SEED_DAILY;
+  g_cfg.date_format = DATE_DAYNUM;
+  g_cfg.vibe_mode = VIBE_OFF;
+  g_cfg.show_signposts = true;
+  g_cfg.show_battery = true;
+  g_cfg.show_bt = true;
+}
+
+// Clay sends selects as strings ("0","1",..) and toggles as small ints —
+// accept either so the config page and the C side can't drift apart.
+static int tup_int(DictionaryIterator *it, uint32_t key, int fallback) {
+  Tuple *t = dict_find(it, key);
+  if (!t) return fallback;
+  if (t->type == TUPLE_CSTRING) return atoi(t->value->cstring);
+  return (int)t->value->int32;
+}
+
+static void inbox(DictionaryIterator *it, void *ctx) {
+  Settings old = g_cfg;
+  g_cfg.cadence      = tup_int(it, MESSAGE_KEY_Cadence, g_cfg.cadence);
+  g_cfg.dispatch     = tup_int(it, MESSAGE_KEY_Dispatch, g_cfg.dispatch);
+  g_cfg.cutscene     = tup_int(it, MESSAGE_KEY_Cutscene, g_cfg.cutscene);
+  g_cfg.upgrades     = tup_int(it, MESSAGE_KEY_UpgradeStrategy, g_cfg.upgrades);
+  g_cfg.seed_mode    = tup_int(it, MESSAGE_KEY_SeedMode, g_cfg.seed_mode);
+  g_cfg.date_format  = tup_int(it, MESSAGE_KEY_DateFormat, g_cfg.date_format);
+  g_cfg.vibe_mode    = tup_int(it, MESSAGE_KEY_VibeMode, g_cfg.vibe_mode);
+  g_cfg.show_signposts = tup_int(it, MESSAGE_KEY_ShowSignposts, g_cfg.show_signposts);
+  g_cfg.leading_zero   = tup_int(it, MESSAGE_KEY_LeadingZero, g_cfg.leading_zero);
+  g_cfg.show_battery   = tup_int(it, MESSAGE_KEY_ShowBattery, g_cfg.show_battery);
+  g_cfg.show_bt        = tup_int(it, MESSAGE_KEY_ShowBT, g_cfg.show_bt);
+  g_cfg.bt_vibe        = tup_int(it, MESSAGE_KEY_BTVibe, g_cfg.bt_vibe);
+  Tuple *t = dict_find(it, MESSAGE_KEY_FixedSeed);
+  if (t && t->type == TUPLE_CSTRING) {
+    strncpy(g_cfg.fixed_seed, t->value->cstring, sizeof g_cfg.fixed_seed - 1);
+    g_cfg.fixed_seed[sizeof g_cfg.fixed_seed - 1] = 0;
+  }
+  persist_write_data(KEY_SETTINGS, &g_cfg, sizeof g_cfg);
+  bool seed_changed = old.seed_mode != g_cfg.seed_mode ||
+                      strcmp(old.fixed_seed, g_cfg.fixed_seed) != 0;
+  if (s_cb) s_cb(seed_changed);
+}
+
+void settings_init(void (*cb)(bool seed_changed)) {
+  s_cb = cb;
+  defaults();
+  if (persist_exists(KEY_SETTINGS) &&
+      persist_get_size(KEY_SETTINGS) == (int)sizeof g_cfg)
+    persist_read_data(KEY_SETTINGS, &g_cfg, sizeof g_cfg);
+  app_message_register_inbox_received(inbox);
+  app_message_open(512, 64);
+}

@@ -1,0 +1,50 @@
+{
+  "name": "lighthaul-watchface",
+  "author": "thejambi",
+  "version": "1.0.0",
+  "keywords": ["pebble-watchface"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Lighthaul Watchface",
+    "uuid": "78ea851c-53a7-4af4-abaf-a5540e51d01b",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "basalt",
+      "chalk",
+      "diorite",
+      "emery",
+      "flint",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": true
+    },
+    "messageKeys": [
+      "Cadence",
+      "Dispatch",
+      "Cutscene",
+      "UpgradeStrategy",
+      "SeedMode",
+      "FixedSeed",
+      "ShowSignposts",
+      "DateFormat",
+      "LeadingZero",
+      "ShowBattery",
+      "ShowBT",
+      "VibeMode",
+      "BTVibe"
+    ],
+    "resources": {
+      "media": [
+        {
+          "menuIcon": true,
+          "type": "bitmap",
+          "name": "IMAGE_MENU_ICON",
+          "file": "images/menu_icon.png"
+        }
+      ]
+    }
+  }
+}

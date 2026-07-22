@@ -1,0 +1,52 @@
+# Lighthaul Watchface
+
+The [Lighthaul](https://github.com/thejambi) star map as a Pebble watchface.
+Your ship flies itself: a fresh procedurally-generated map every day (shared
+daily seed — every pilot flies the same galaxy), a new destination contract
+highlighted every minute, and at every bell (hourly, or half-hourly) the ship
+performs the selected run — flight cutscene, twin-paradox clocks and all —
+then refuels and shops the dock's outfitter on its own.
+
+Each day is one complete career: start at dawn with $450 and a stock Courier,
+end the day ranked. At midnight the day folds into your all-time records
+(best day, most deliveries, highest gamma, streak) and a new map arrives.
+There is no retirement — the pilot age cap from the game is gone; rank
+progression over the day takes its place.
+
+## The face
+
+- **Map** — the docked star chart. Big clock + date up top, a thin gold fuel
+  gauge, `@station $credits ×deliveries` vitals, and the minute's contract on
+  the bottom panel. The gold route sweeps to a new offer every minute.
+- **Flight** (on the bell) — the run replayed as a cutscene: UNIVERSE and
+  SHIP clocks ticking at their true relative rates.
+- **Results** — pay, times, vignettes, license moments.
+- **Day summary** — first glance after midnight: yesterday's closing rank,
+  records broken, streak.
+- **Tap/shake** — today at a glance: rank, ledger, max gamma, streak, seed.
+
+If the face wasn't running (other watchface, watch off), missed bells are
+simulated silently on return — the day's state always matches the time of
+day, and daily-seed pilots stay comparable.
+
+## Settings (Clay, no hosted page)
+
+Run cadence, dispatch strategy (selected / selected-with-fallback / best pay /
+safest), cutscene verbosity, auto-upgrade strategy, daily vs fixed seed,
+date format, battery & comms indicators, vibes (always silent in Quiet Time).
+
+## Building
+
+```
+pebble build
+pebble install --emulator basalt
+```
+
+Clay is vendored at `src/pkjs/clay.js` (the npm package's manifest predates
+the flint/gabbro platforms). The sim core (`game.c`, `world.c`, `rng.c`,
+`fastmath.c`) is vendored from the Lighthaul Pebble game and kept
+world-generation-identical, so a given seed names the same stations here, in
+the game, and on the web.
+
+For emulator testing there's a `DEV_FAST_BELLS` switch in `scheduler.c` that
+runs a bell every minute.
