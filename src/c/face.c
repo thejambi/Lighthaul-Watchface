@@ -215,11 +215,18 @@ static GPoint proj_of(const Proj *p, int idx) {
 // ---------------------------------------------------------------------------
 // MAP — the resting face
 // ---------------------------------------------------------------------------
+// Chrome budget shared by the map and the info overlay that sits on it.
+static void chrome_metrics(GRect b, int *top_h, int *bot_h, int *inset) {
+  bool round = IS_ROUND, compact = IS_COMPACT(b);
+  *top_h = round ? 48 : (compact ? 50 : 60);
+  *bot_h = round ? 62 : (compact ? 36 : 50);
+  *inset = round ? 24 : 0;
+}
+
 static void draw_map(GContext *ctx, GRect b) {
   bool round = IS_ROUND, compact = IS_COMPACT(b);
-  int top_h = round ? 48 : (compact ? 50 : 60);
-  int bot_h = round ? 62 : (compact ? 36 : 50);
-  int inset = round ? 24 : 0;
+  int top_h, bot_h, inset;
+  chrome_metrics(b, &top_h, &bot_h, &inset);
   char buf[96], t1[16];
 
   // --- clock
@@ -587,21 +594,40 @@ static void draw_summary(GContext *ctx, GRect b) {
 }
 
 // ---------------------------------------------------------------------------
-// INFO — tap: today at a glance
+// INFO — tap: a boxed panel over the star map. The clock, vitals, gauge, and
+// contract panel stay visible around it, so it only carries what they don't:
+// rank, failures, gamma, universe time, streak, records — or goal math.
 // ---------------------------------------------------------------------------
-static void draw_info(GContext *ctx, GRect b) {
-  bool compact = IS_COMPACT(b);
-  int lh = compact ? 14 : 16;
-  char buf[96], t1[20];
-  int y = card_top(ctx, b);
+static void draw_info_overlay(GContext *ctx, GRect b) {
+  bool round = IS_ROUND, compact = IS_COMPACT(b);
+  int top_h, bot_h, inset;
+  chrome_metrics(b, &top_h, &bot_h, &inset);
+  GRect box = GRect(inset + 2, top_h + 2,
+                    b.size.w - 2 * (inset + 2), b.size.h - top_h - bot_h - 4);
+  graphics_context_set_fill_color(ctx, GColorBlack);
+  graphics_fill_rect(ctx, box, 0, GCornerNone);
+  graphics_context_set_stroke_color(ctx, COL_FAINT);
+  graphics_context_set_stroke_width(ctx, 1);
+  graphics_draw_rect(ctx, box);
+
+  s_x0 = box.origin.x + 5;
+  s_w = box.size.w - 10;
+  int y = box.origin.y - 2;
+  int lh = 14;
+  bool tall = !compact && !round;        // emery-class: room for two more lines
+  const char *hdr_font = round ? FONT_KEY_GOTHIC_14_BOLD : FONT_KEY_GOTHIC_18_BOLD;
+  int hdr_h = round ? 16 : 20;
+  char buf[96], t1[20], t2[20];
 
   if (chart_mode()) {
-    // the pilot's own log: legs walked, not legs flown
+    int goal = step_goal();
+    int pct = goal > 0 ? (int)((int64_t)steps_today() * 100 / goal) : 0;
+    if (pct > 999) pct = 999;
+    snprintf(buf, sizeof buf, "%d%% of daily avg", pct);
+    line(ctx, &y, buf, COL_GOLD, hdr_font, hdr_h);
     fmt_thousands(t1, sizeof t1, steps_today());
-    snprintf(buf, sizeof buf, "%s steps", t1);
-    line(ctx, &y, buf, COL_GOLD, FONT_KEY_GOTHIC_28_BOLD, compact ? 28 : 32);
-    fmt1(t1, sizeof t1, walked_m_today() / 1000.0);
-    snprintf(buf, sizeof buf, "%s km walked", t1);
+    fmt_thousands(t2, sizeof t2, goal);
+    snprintf(buf, sizeof buf, "%s / %s steps", t1, t2);
     line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
     snprintf(buf, sizeof buf, "%d active kcal", kcal_today());
     line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
@@ -610,42 +636,34 @@ static void draw_info(GContext *ctx, GRect b) {
       snprintf(buf, sizeof buf, "heart %d bpm", hr);
       line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
     }
-    fmt_thousands(t1, sizeof t1, step_goal());
-    snprintf(buf, sizeof buf, "daily average %s", t1);
-    line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh + 2);
-    char nm[NAME_LEN];
-    station_short_name(g.station, nm, sizeof nm);
-    snprintf(buf, sizeof buf, "docked at %s", nm);
-    line(ctx, &y, buf, COL_CYAN, FONT_KEY_GOTHIC_14, lh);
-    snprintf(buf, sizeof buf, "map: %s", g.seed);
-    line(ctx, &y, buf, COL_FAINT, FONT_KEY_GOTHIC_14, lh);
+    if (tall) {
+      snprintf(buf, sizeof buf, "map: %s", g.seed);
+      line(ctx, &y, buf, COL_FAINT, FONT_KEY_GOTHIC_14, lh);
+    }
     return;
   }
 
-  line(ctx, &y, rank_for(g.credits), COL_GOLD, FONT_KEY_GOTHIC_28_BOLD, compact ? 26 : 30);
-  snprintf(buf, sizeof buf, "$%ld   x%d, %d failed",
-           (long)g.credits, g.deliveries, g.failures);
-  line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
-  fmt1(t1, sizeof t1, g.fuel);
-  snprintf(buf, sizeof buf, "fuel %s / %d dv%s", t1, (int)(tank_cap() + 0.5f),
-           g.deep_license ? "   DEEP LICENSE" : "");
+  line(ctx, &y, rank_for(g.credits), COL_GOLD, hdr_font, hdr_h);
+  fmt_gamma(t1, sizeof t1, g.max_gamma);
+  snprintf(buf, sizeof buf, "%d failed  gamma %s%s", g.failures, t1,
+           g.deep_license ? "  DEEP" : "");
   line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
   fmt_years(t1, sizeof t1, g.uni_time);
-  snprintf(buf, sizeof buf, "%s passed outside", t1);
+  snprintf(buf, sizeof buf, "uni %s  streak %dd", t1, (int)g_sched.streak);
   line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
-  fmt_gamma(t1, sizeof t1, g.max_gamma);
-  snprintf(buf, sizeof buf, "max gamma %s", t1);
-  line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh + 2);
-  snprintf(buf, sizeof buf, "streak %d   best day $%ld",
-           (int)g_sched.streak, (long)g_rec.best_balance);
-  line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh);
-  if (g_sched.prev_day_key) {
-    snprintf(buf, sizeof buf, "yesterday: $%ld, x%d",
-             (long)g_sched.prev_balance, g_sched.prev_deliveries);
+  if (g_rec.best_balance > 0) {
+    snprintf(buf, sizeof buf, "best day $%ld", (long)g_rec.best_balance);
     line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh);
   }
-  snprintf(buf, sizeof buf, "map: %s", g.seed);
-  line(ctx, &y, buf, COL_FAINT, FONT_KEY_GOTHIC_14, lh);
+  if (tall) {
+    if (g_sched.prev_day_key) {
+      snprintf(buf, sizeof buf, "yesterday $%ld  x%d",
+               (long)g_sched.prev_balance, g_sched.prev_deliveries);
+      line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh);
+    }
+    snprintf(buf, sizeof buf, "map: %s", g.seed);
+    line(ctx, &y, buf, COL_FAINT, FONT_KEY_GOTHIC_14, lh);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -660,7 +678,7 @@ static void draw(Layer *layer, GContext *ctx) {
     case MODE_FLIGHT:  draw_flight(ctx, b); break;
     case MODE_RESULTS: draw_results(ctx, b); break;
     case MODE_SUMMARY: draw_summary(ctx, b); break;
-    case MODE_INFO:    draw_info(ctx, b); break;
+    case MODE_INFO:    draw_map(ctx, b); draw_info_overlay(ctx, b); break;
   }
 }
 
@@ -681,6 +699,7 @@ static void tick_handler(struct tm *t, TimeUnits changed) {
 }
 
 static void tap_handler(AccelAxisType axis, int32_t dir) {
+  if (!g_cfg.tap_info) return;
   if (s_mode == MODE_MAP) enter_card(MODE_INFO, INFO_MS);
   else if (s_mode == MODE_INFO) { cancel_timer(); back_to_map(NULL); }
 }

@@ -18,6 +18,7 @@ static void defaults(void) {
   g_cfg.show_signposts = true;
   g_cfg.show_battery = true;
   g_cfg.show_bt = true;
+  g_cfg.tap_info = true;
 }
 
 // Clay sends selects as strings ("0","1",..) and toggles as small ints —
@@ -44,6 +45,7 @@ static void inbox(DictionaryIterator *it, void *ctx) {
   g_cfg.show_battery   = tup_int(it, MESSAGE_KEY_ShowBattery, g_cfg.show_battery);
   g_cfg.show_bt        = tup_int(it, MESSAGE_KEY_ShowBT, g_cfg.show_bt);
   g_cfg.bt_vibe        = tup_int(it, MESSAGE_KEY_BTVibe, g_cfg.bt_vibe);
+  g_cfg.tap_info       = tup_int(it, MESSAGE_KEY_TapInfo, g_cfg.tap_info);
   Tuple *t = dict_find(it, MESSAGE_KEY_FixedSeed);
   if (t && t->type == TUPLE_CSTRING) {
     strncpy(g_cfg.fixed_seed, t->value->cstring, sizeof g_cfg.fixed_seed - 1);

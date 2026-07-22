@@ -23,7 +23,9 @@ progression over the day takes its place.
 - **Results** — pay, times, vignettes, license moments.
 - **Day summary** — first glance after midnight: yesterday's closing rank,
   records broken, streak.
-- **Tap/shake** — today at a glance: rank, ledger, max gamma, streak, seed.
+- **Tap/shake** — a stats panel pops over the map (toggleable in settings):
+  rank, failures, max gamma, universe time, streak, records — the clock and
+  contract chrome stay visible around it.
 
 If the face wasn't running (other watchface, watch off), missed bells are
 simulated silently on return — the day's state always matches the time of

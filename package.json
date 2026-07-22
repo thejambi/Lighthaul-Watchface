@@ -36,7 +36,8 @@
       "ShowBattery",
       "ShowBT",
       "VibeMode",
-      "BTVibe"
+      "BTVibe",
+      "TapInfo"
     ],
     "resources": {
       "media": [

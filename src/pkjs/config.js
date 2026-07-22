@@ -138,6 +138,13 @@ module.exports = [
         defaultValue: true,
         label: 'Comms-lost indicator',
         description: 'Shows BT! when the phone link drops.'
+      },
+      {
+        type: 'toggle',
+        messageKey: 'TapInfo',
+        defaultValue: true,
+        label: 'Tap for info overlay',
+        description: 'Tap or flick the wrist to pop a stats panel over the map.'
       }
     ]
   },

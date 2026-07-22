@@ -20,6 +20,7 @@ typedef struct {
   char fixed_seed[10];
   uint8_t date_format, vibe_mode;
   bool show_signposts, leading_zero, show_battery, show_bt, bt_vibe;
+  bool tap_info;                 // tap/shake opens the map info overlay
 } Settings;
 
 extern Settings g_cfg;
