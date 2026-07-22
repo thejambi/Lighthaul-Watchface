@@ -21,6 +21,7 @@
     "watchapp": {
       "watchface": true
     },
+    "capabilities": ["configurable"],
     "messageKeys": [
       "FaceMode",
       "Cadence",
