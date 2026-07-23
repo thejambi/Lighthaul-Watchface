@@ -42,14 +42,16 @@ bell (flight cutscene included), but no pay, credits, or fuel are shown —
 the freed text carries your steps and distance, the vitals line shows your
 heart rate where the ledger was (and, before 10am, last night's sleep as
 `7h42m`), and tap brings a health card instead of the ledger. The gold gauge
-becomes a **minute-by-minute trace of your past hour** — one x-pixel-column
-per minute, activity as the height, area under the curve filled gold — so a
-glance shows the shape of your hour: when you last got up, and for how long.
-(Daily step-goal progress lives on the tap card.) The simulation keeps
-running silently underneath, so you can switch modes any time without losing
-the career.
+becomes **the sparkline** — a minute-by-minute trace of your past hour: one
+x-pixel-column per minute, activity as the height, area under the curve
+filled gold, capped by a gray ceiling line with 5-minute ruler ticks and a
+full-height mark at the hour boundary. A glance shows the shape of your
+hour — when you last got up, and for how long; a bump touching the ceiling
+is a full minute of solid walking. (Daily step-goal progress lives on the
+tap card.) The simulation keeps running silently underneath, so you can
+switch modes any time without losing the career.
 
-The activity trace inherits three hard-won lessons from
+The sparkline inherits three hard-won lessons from
 [ActiveHour](https://github.com/thejambi): minute-history records can be
 `is_invalid` with garbage step counts; the newest ~15 minutes arrive in
 delayed batches (hence a one-shot refetch just past the next quarter-hour);
