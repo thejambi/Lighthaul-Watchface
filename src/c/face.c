@@ -394,8 +394,16 @@ static void draw_map(GContext *ctx, GRect b) {
     int live = minute_steps_live();
     s_minsteps[s_min] = live > 255 ? 255 : live;
 #ifdef PBL_COLOR
+    // a faint ruler behind the curve: full-height tick at the hour boundary,
+    // short ticks each 5 minutes — orange rides on plain black otherwise.
+    // (B&W skips the ruler: white ticks would read as activity.)
     graphics_context_set_fill_color(ctx, COL_FAINT);
-    graphics_fill_rect(ctx, GRect(gx0, gy0, gw, gh), 0, GCornerNone);
+    for (int i = 0; i < 60; i++) {
+      int wall = (s_min + 1 + i) % 60;
+      if (wall % 5) continue;
+      graphics_fill_rect(ctx, GRect(gx0 + gw * i / 60, gy0, 1, wall == 0 ? gh : 3),
+                         0, GCornerNone);
+    }
 #endif
     graphics_context_set_fill_color(ctx, COL_GOLD);
     const int cap = 90;                    // ~a solid minute of walking
