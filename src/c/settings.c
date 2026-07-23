@@ -1,4 +1,5 @@
 #include "settings.h"
+#include "ui.h"
 
 Settings g_cfg;
 static void (*s_cb)(bool seed_changed);
@@ -47,6 +48,9 @@ static void inbox(DictionaryIterator *it, void *ctx) {
   g_cfg.show_bt        = tup_int(it, MESSAGE_KEY_ShowBT, g_cfg.show_bt);
   g_cfg.bt_vibe        = tup_int(it, MESSAGE_KEY_BTVibe, g_cfg.bt_vibe);
   g_cfg.tap_info       = tup_int(it, MESSAGE_KEY_TapInfo, g_cfg.tap_info);
+  g_cfg.weather_on     = tup_int(it, MESSAGE_KEY_WeatherOn, g_cfg.weather_on);
+  Tuple *wt = dict_find(it, MESSAGE_KEY_WeatherTemp);   // phone-side fetch result
+  if (wt) face_set_temp((int)wt->value->int32);
   Tuple *t = dict_find(it, MESSAGE_KEY_FixedSeed);
   if (t && t->type == TUPLE_CSTRING) {
     strncpy(g_cfg.fixed_seed, t->value->cstring, sizeof g_cfg.fixed_seed - 1);

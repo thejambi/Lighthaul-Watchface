@@ -29,3 +29,4 @@ void face_deinit(void);
 void face_poke(void);            // redraw (catch-up progress, settings change)
 void face_show_run(void);        // a live bell just resolved: cutscene per settings
 void face_show_summary(void);    // day rolled over: summary card, then the new map
+void face_set_temp(int temp);    // phone delivered a fresh Open-Meteo reading

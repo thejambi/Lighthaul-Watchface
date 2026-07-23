@@ -185,6 +185,39 @@ static void health_deinit(void) {}
 #endif
 
 // ---------------------------------------------------------------------------
+// Weather — the phone fetches (Open-Meteo, see pkjs), the watch just shows
+// the latest number. Persisted so a face restart keeps the last reading;
+// hidden once it goes stale.
+// ---------------------------------------------------------------------------
+#define KEY_WEATHER 30
+typedef struct { int32_t at; int16_t temp; } WeatherSave;
+static int16_t s_temp;
+static int32_t s_temp_at;            // epoch of the reading, 0 = never
+
+void face_set_temp(int temp) {
+  s_temp = temp;
+  s_temp_at = (int32_t)time(NULL);
+  WeatherSave w = { s_temp_at, s_temp };
+  persist_write_data(KEY_WEATHER, &w, sizeof w);
+  face_poke();
+}
+
+static bool temp_fresh(void) {
+  return g_cfg.weather_on && s_temp_at != 0 &&
+         time(NULL) - s_temp_at < 3 * SECONDS_PER_HOUR;
+}
+
+static void weather_load(void) {
+  if (persist_exists(KEY_WEATHER) &&
+      persist_get_size(KEY_WEATHER) == (int)sizeof(WeatherSave)) {
+    WeatherSave w;
+    persist_read_data(KEY_WEATHER, &w, sizeof w);
+    s_temp_at = w.at;
+    s_temp = w.temp;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Scene switching
 // ---------------------------------------------------------------------------
 static void cancel_timer(void) {
@@ -527,6 +560,8 @@ static void draw_map(GContext *ctx, GRect b) {
                        GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
     l2 += 16;
   }
+  // the temperature borrows the stats line's right corner on rect screens
+  int pw2 = pw - (temp_fresh() && !round ? 30 : 0);
   if (chart_mode()) {
     // the route stays, the invoice goes: your own legs, not the ship's
     char st[16], km[16];
@@ -538,7 +573,7 @@ static void draw_map(GContext *ctx, GRect b) {
       snprintf(buf, sizeof buf, "%s steps  %skm  %dkcal", st, km, kcal_today());
     graphics_context_set_text_color(ctx, COL_GOOD);
     graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                       GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
+                       GRect(px, l2, pw2, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
   } else {
     RunPlan p = game_plan(c);
     bool ok = p.deadline_ok && p.aging_ok && p.retire_ok;
@@ -551,19 +586,34 @@ static void draw_map(GContext *ctx, GRect b) {
                (int)(c->deadline + 0.5f), ok ? "OK" : "!!");
     graphics_context_set_text_color(ctx, ok ? COL_GOOD : COL_BAD);
     graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                       GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
+                       GRect(px, l2, pw2, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
   }
-
-  // round screens: date rides the bottom arc
-  if (round && g_cfg.date_format != DATE_OFF) {
-    if (g_cfg.date_format == DATE_DAYNUM)
-      snprintf(buf, sizeof buf, "%s %d", WD[s_wday], s_mday);
-    else
-      snprintf(buf, sizeof buf, "%s %d", MO[s_mon], s_mday);
+  if (temp_fresh() && !round) {
+    snprintf(buf, sizeof buf, "%d\xC2\xB0", (int)s_temp);
     graphics_context_set_text_color(ctx, COL_DIM);
     graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                       GRect(0, b.size.h - 20, b.size.w, 16),
-                       GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+                       GRect(b.size.w - 46, l2, 42, 16),
+                       GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+  }
+
+  // round screens: date (and temperature) ride the bottom arc
+  if (round) {
+    char db[40] = "";
+    if (g_cfg.date_format == DATE_DAYNUM)
+      snprintf(db, sizeof db, "%s %d", WD[s_wday], s_mday);
+    else if (g_cfg.date_format == DATE_MONTHDAY)
+      snprintf(db, sizeof db, "%s %d", MO[s_mon], s_mday);
+    if (temp_fresh()) {
+      char tb[12];
+      snprintf(tb, sizeof tb, "%s%d\xC2\xB0", db[0] ? "  " : "", (int)s_temp);
+      strncat(db, tb, sizeof db - strlen(db) - 1);
+    }
+    if (db[0]) {
+      graphics_context_set_text_color(ctx, COL_DIM);
+      graphics_draw_text(ctx, db, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                         GRect(0, b.size.h - 20, b.size.w, 16),
+                         GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
+    }
   }
 }
 
@@ -875,6 +925,7 @@ void face_init(void) {
   set_clock(localtime(&now));
   s_bt_ok = connection_service_peek_pebble_app_connection();
   s_batt = battery_state_service_peek().charge_percent;
+  weather_load();
 
   s_win = window_create();
   window_set_background_color(s_win, GColorBlack);

@@ -64,7 +64,15 @@ data, since the emulator has none.
 Face mode (full game / chart only), run cadence, dispatch strategy (selected /
 selected-with-fallback / best pay / safest), cutscene verbosity, auto-upgrade
 strategy, daily vs fixed seed, date format, battery & comms indicators, vibes
-(always silent in Quiet Time).
+(always silent in Quiet Time), and weather.
+
+Weather (current temperature, bottom-right corner) follows the ActiveHour
+courtesies: **off by default** so the phone-location permission prompt never
+fires unasked; the enabled check runs again immediately before any
+geolocation call; and a manual location (city or postal code, resolved once
+through Open-Meteo's geocoder and cached) bypasses phone location entirely.
+Data is Open-Meteo — HTTPS, no API key — refreshed every 30 minutes, with
+the last reading persisted on the watch and hidden once ~3 hours stale.
 
 ## Building
 

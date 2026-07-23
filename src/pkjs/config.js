@@ -151,6 +151,37 @@ module.exports = [
   {
     type: 'section',
     items: [
+      { type: 'heading', defaultValue: 'Weather' },
+      {
+        type: 'toggle',
+        messageKey: 'WeatherOn',
+        defaultValue: false,
+        label: 'Current temperature',
+        description: 'Bottom-right corner, from Open-Meteo, refreshed every 30 minutes. Off by default: turning it on is what triggers the phone-location prompt — unless a manual location is set below.'
+      },
+      {
+        type: 'input',
+        messageKey: 'WeatherLoc',
+        defaultValue: '',
+        label: 'Location (city or postal code)',
+        description: 'When filled in, weather uses this place and never touches phone location.',
+        attributes: { placeholder: 'e.g. Minneapolis or 55401' }
+      },
+      {
+        type: 'select',
+        messageKey: 'WeatherUnit',
+        defaultValue: '0',
+        label: 'Units',
+        options: [
+          { label: 'Fahrenheit', value: '0' },
+          { label: 'Celsius', value: '1' }
+        ]
+      }
+    ]
+  },
+  {
+    type: 'section',
+    items: [
       { type: 'heading', defaultValue: 'Alerts' },
       {
         type: 'select',

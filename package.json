@@ -1,7 +1,7 @@
 {
   "name": "lighthaul-watchface",
   "author": "thejambi",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "keywords": ["pebble-watchface"],
   "private": true,
   "dependencies": {},
@@ -37,7 +37,11 @@
       "ShowBT",
       "VibeMode",
       "BTVibe",
-      "TapInfo"
+      "TapInfo",
+      "WeatherOn",
+      "WeatherLoc",
+      "WeatherUnit",
+      "WeatherTemp"
     ],
     "resources": {
       "media": [
