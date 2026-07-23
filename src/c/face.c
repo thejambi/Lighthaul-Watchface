@@ -53,15 +53,38 @@ static void fmt_thousands(char *buf, size_t cap, int v) {
   else snprintf(buf, cap, "%d", v);
 }
 
+// DEV_FAKE_HEALTH: synthetic sleep/steps/HR/minute curve — the emulator has
+// no health history, so this is the only way to see these features render.
+//#define DEV_FAKE_HEALTH
+
 #if defined(PBL_HEALTH)
 static int steps_today(void) {
+#ifdef DEV_FAKE_HEALTH
+  return 8842;
+#endif
   return (int)health_service_sum_today(HealthMetricStepCount);
 }
 static int walked_m_today(void) {
+#ifdef DEV_FAKE_HEALTH
+  return 6300;
+#endif
   return (int)health_service_sum_today(HealthMetricWalkedDistanceMeters);
 }
 static int kcal_today(void) {
+#ifdef DEV_FAKE_HEALTH
+  return 312;
+#endif
   return (int)health_service_sum_today(HealthMetricActiveKCalories);
+}
+static int sleep_secs(void) {
+#ifdef DEV_FAKE_HEALTH
+  return 7 * 3600 + 42 * 60;
+#endif
+  time_t start = time_start_of_today(), end = time(NULL);
+  HealthServiceAccessibilityMask m =
+      health_service_metric_accessible(HealthMetricSleepSeconds, start, end);
+  if (!(m & HealthServiceAccessibilityMaskAvailable)) return 0;
+  return (int)health_service_sum_today(HealthMetricSleepSeconds);
 }
 static int step_goal(void) {
   time_t start = time_start_of_today();
@@ -70,18 +93,95 @@ static int step_goal(void) {
   return avg >= 500 ? (int)avg : 10000;   // no history yet: a classic 10k
 }
 static int hr_bpm(void) {
+#ifdef DEV_FAKE_HEALTH
+  return 68;
+#endif
 #if PBL_API_EXISTS(health_service_peek_current_value)
   return (int)health_service_peek_current_value(HealthMetricHeartRateBPM);
 #else
   return 0;
 #endif
 }
+
+// ---------------------------------------------------------------------------
+// Past-hour activity trace — chart mode's gauge. Three lessons inherited from
+// ActiveHour: minute-history records can be missing or is_invalid (their
+// .steps is undefined garbage — never read it); the newest ~15 minutes land
+// in delayed batches, so refetch once just past the next quarter-hour; and
+// the current minute is tracked live by diffing sum_today, never the
+// (expensive, laggy) history API.
+// ---------------------------------------------------------------------------
+static uint8_t s_minsteps[60];       // steps per wall-clock minute of the hour
+static int s_step_snap = -1;         // sum_today at the current minute's start
+static bool s_refetch_pending;
+
+static void fetch_minute_history(void) {
+#ifdef DEV_FAKE_HEALTH
+  // a believable hour: sat still, a 6-min walk, quiet, errands, just walked
+  for (int i = 0; i < 60; i++) {
+    int ago = 59 - i;                     // minutes before now
+    int st = 0;
+    if (ago >= 40 && ago < 46) st = 70 + (i * 7) % 40;
+    else if (ago >= 12 && ago < 22) st = 15 + (i * 5) % 30;
+    else if (ago < 4) st = 55 + (i * 11) % 45;
+    time_t now = time(NULL);
+    struct tm *t = localtime(&now);
+    s_minsteps[((t->tm_min - ago) % 60 + 60) % 60] = st;
+  }
+  return;
+#endif
+  time_t now = time(NULL);
+  struct tm *t = localtime(&now);
+  int cur = t->tm_min;
+  HealthMinuteData *md = malloc(60 * sizeof *md);
+  if (!md) return;
+  time_t end = now, start = now - SECONDS_PER_HOUR;
+  uint32_t nrec = health_service_get_minute_history(md, 60, &start, &end);
+  for (uint32_t i = 0; i < nrec; i++) {
+    int idx = ((int)i + 1 + cur) % 60;
+    if (!md[i].is_invalid) s_minsteps[idx] = md[i].steps;
+  }
+  free(md);
+}
+
+static void minute_track(struct tm *t) {   // every minute tick
+  s_minsteps[t->tm_min] = 0;               // fresh minute starts still
+  s_step_snap = steps_today();
+  if (s_refetch_pending && t->tm_min % 15 == 1) {
+    fetch_minute_history();                // the delayed batch has landed
+    s_refetch_pending = false;
+  }
+}
+
+static int minute_steps_live(void) {       // this minute so far, at draw time
+  if (s_step_snap < 0) return 0;
+  int d = steps_today() - s_step_snap;
+  return d > 0 ? d : 0;
+}
+
+static void health_evt(HealthEventType e, void *ctx) {
+  if (e == HealthEventMovementUpdate) face_poke();   // live spark growth
+}
+
+static void health_init(void) {
+  fetch_minute_history();
+  s_refetch_pending = true;
+  s_step_snap = steps_today();
+  health_service_events_subscribe(health_evt, NULL);
+}
+static void health_deinit(void) { health_service_events_unsubscribe(); }
 #else
 static int steps_today(void)    { return 0; }
 static int walked_m_today(void) { return 0; }
 static int kcal_today(void)     { return 0; }
 static int step_goal(void)      { return 10000; }
 static int hr_bpm(void)         { return 0; }
+static int sleep_secs(void)     { return 0; }
+static uint8_t s_minsteps[60];
+static void minute_track(struct tm *t) { (void)t; }
+static int minute_steps_live(void) { return 0; }
+static void health_init(void) {}
+static void health_deinit(void) {}
 #endif
 
 // ---------------------------------------------------------------------------
@@ -215,11 +315,14 @@ static GPoint proj_of(const Proj *p, int idx) {
 // MAP — the resting face
 // ---------------------------------------------------------------------------
 // Chrome budget shared by the map and the info overlay that sits on it.
+// Chart mode's gauge is a 10px activity trace instead of a 2px fuel line,
+// so its top chrome runs 8px deeper.
 static void chrome_metrics(GRect b, int *top_h, int *bot_h, int *inset) {
   bool round = IS_ROUND, compact = IS_COMPACT(b);
   *top_h = round ? 48 : (compact ? 50 : 60);
   *bot_h = round ? 62 : (compact ? 36 : 50);
   *inset = round ? 24 : 0;
+  if (chart_mode()) *top_h += 8;
 }
 
 static void draw_map(GContext *ctx, GRect b) {
@@ -257,31 +360,61 @@ static void draw_map(GContext *ctx, GRect b) {
     }
   }
 
-  // --- vitals: where you're docked — plus the ledger, or your pulse
+  // --- vitals: where you're docked — plus the ledger, or sleep and pulse
   char nm[NAME_LEN];
   station_short_name(g.station, nm, sizeof nm);
+  int gh = chart_mode() ? 10 : 2;          // gauge height below the vitals
   if (chart_mode()) {
+    // before 10am the night still matters: last night's sleep rides along
+    char sl[16] = "";
+    int ss = s_hour < 10 ? sleep_secs() : 0;
+#ifdef DEV_FAKE_HEALTH
+    ss = sleep_secs();                     // dev: visible at any hour
+#endif
+    if (ss > 0) {
+      unsigned hh = ((unsigned)ss / 3600u) % 100u, mm = ((unsigned)ss / 60u) % 60u;
+      snprintf(sl, sizeof sl, "  %uh%02um", hh, mm);
+    }
     int hr = hr_bpm();
-    if (hr > 0) snprintf(buf, sizeof buf, "@%s  %dbpm", nm, hr);
-    else snprintf(buf, sizeof buf, "@%s", nm);
+    if (hr > 0) snprintf(buf, sizeof buf, "@%s%s  %dbpm", nm, sl, hr);
+    else snprintf(buf, sizeof buf, "@%s%s", nm, sl);
   } else {
     snprintf(buf, sizeof buf, "@%s  $%ld  x%d", nm, (long)g.credits, g.deliveries);
   }
   graphics_context_set_text_color(ctx, COL_DIM);
   graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(inset, top_h - 18, b.size.w - 2 * inset, 16),
+                     GRect(inset, top_h - 16 - gh, b.size.w - 2 * inset, 16),
                      GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
 
-  // --- the thin gold line: fuel tank, or today's steps against your average
-  float frac = chart_mode() ? (float)steps_today() / step_goal()
-                            : g.fuel / tank_cap();
-  if (frac > 1) frac = 1;
-  if (frac < 0) frac = 0;
+  // --- the gold strip: fuel tank, or the past hour minute by minute — the
+  // area under the activity curve fills gold, the sky above stays gray
   int gx0 = round ? 40 : 2, gw = b.size.w - 2 * gx0;
-  graphics_context_set_fill_color(ctx, COL_FAINT);
-  graphics_fill_rect(ctx, GRect(gx0, top_h - 1, gw, 2), 0, GCornerNone);
-  graphics_context_set_fill_color(ctx, COL_GOLD);
-  graphics_fill_rect(ctx, GRect(gx0, top_h - 1, (int)(gw * frac), 2), 0, GCornerNone);
+  int gy0 = top_h - gh;
+  if (chart_mode()) {
+    int live = minute_steps_live();
+    s_minsteps[s_min] = live > 255 ? 255 : live;
+#ifdef PBL_COLOR
+    graphics_context_set_fill_color(ctx, COL_FAINT);
+    graphics_fill_rect(ctx, GRect(gx0, gy0, gw, gh), 0, GCornerNone);
+#endif
+    graphics_context_set_fill_color(ctx, COL_GOLD);
+    const int cap = 90;                    // ~a solid minute of walking
+    for (int i = 0; i < 60; i++) {         // left = 59 min ago, right = now
+      int x = gx0 + gw * i / 60, xe = gx0 + gw * (i + 1) / 60;
+      int st = s_minsteps[(s_min + 1 + i) % 60];
+      if (st > cap) st = cap;
+      int hcol = 1 + st * (gh - 1) / cap;
+      graphics_fill_rect(ctx, GRect(x, gy0 + gh - hcol, xe - x, hcol), 0, GCornerNone);
+    }
+  } else {
+    float frac = g.fuel / tank_cap();
+    if (frac > 1) frac = 1;
+    if (frac < 0) frac = 0;
+    graphics_context_set_fill_color(ctx, COL_FAINT);
+    graphics_fill_rect(ctx, GRect(gx0, gy0, gw, gh), 0, GCornerNone);
+    graphics_context_set_fill_color(ctx, COL_GOLD);
+    graphics_fill_rect(ctx, GRect(gx0, gy0, (int)(gw * frac), gh), 0, GCornerNone);
+  }
 
   GRect map_area = GRect(inset, top_h + 2, b.size.w - 2 * inset,
                          b.size.h - top_h - bot_h - 2);
@@ -690,6 +823,7 @@ static void set_clock(struct tm *t) {
 
 static void tick_handler(struct tm *t, TimeUnits changed) {
   set_clock(t);
+  minute_track(t);
   SchedEvent e = scheduler_tick(t);
   if (e == SCHED_NEWDAY) face_show_summary();
   else if (e == SCHED_RAN) face_show_run();
@@ -743,6 +877,7 @@ void face_init(void) {
   connection_service_subscribe((ConnectionHandlers){
     .pebble_app_connection_handler = bt_handler });
   battery_state_service_subscribe(batt_handler);
+  health_init();
 }
 
 void face_deinit(void) {
@@ -751,5 +886,6 @@ void face_deinit(void) {
   accel_tap_service_unsubscribe();
   connection_service_unsubscribe();
   battery_state_service_unsubscribe();
+  health_deinit();
   window_destroy(s_win);
 }

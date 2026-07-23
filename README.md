@@ -39,11 +39,23 @@ day, and daily-seed pilots stay comparable.
 For a quieter wrist there's a second face mode: the star chart without the
 economy. Ports still rotate every minute and the ship still hops at every
 bell (flight cutscene included), but no pay, credits, or fuel are shown —
-the freed text carries your steps and distance, the gold gauge becomes
-step-goal progress against your 30-day average, the vitals line shows your
-heart rate where the ledger was, and tap brings a health card instead of the
-ledger. The simulation keeps running silently underneath, so you can switch
-modes any time without losing the career.
+the freed text carries your steps and distance, the vitals line shows your
+heart rate where the ledger was (and, before 10am, last night's sleep as
+`7h42m`), and tap brings a health card instead of the ledger. The gold gauge
+becomes a **minute-by-minute trace of your past hour** — one x-pixel-column
+per minute, activity as the height, area under the curve filled gold — so a
+glance shows the shape of your hour: when you last got up, and for how long.
+(Daily step-goal progress lives on the tap card.) The simulation keeps
+running silently underneath, so you can switch modes any time without losing
+the career.
+
+The activity trace inherits three hard-won lessons from
+[ActiveHour](https://github.com/thejambi): minute-history records can be
+`is_invalid` with garbage step counts; the newest ~15 minutes arrive in
+delayed batches (hence a one-shot refetch just past the next quarter-hour);
+and the live minute is tracked by diffing `health_service_sum_today()`, not
+by re-querying history. A `DEV_FAKE_HEALTH` switch in face.c feeds synthetic
+data, since the emulator has none.
 
 ## Settings (Clay, no hosted page)
 

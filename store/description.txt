@@ -9,7 +9,7 @@ If the face wasn't running, missed runs are simulated on return, so the day's st
 * Time, date, battery, comms, and a fuel gauge, all watchface-proper
 * Tap or flick your wrist for a stats panel: rank, gamma, streak, records
 * Dispatch strategy, run cadence, cutscene verbosity, auto-outfitting, vibes - all configurable, always silent in Quiet Time
-* Chart-only mode: the living map without the economy - the freed space shows your steps, distance, and heart rate, and the gauge becomes your step goal
+* Chart-only mode: the living map without the economy - the freed space shows your steps, distance, heart rate, and morning sleep, and the gauge becomes a minute-by-minute activity trace of your past hour
 * Same worldgen as the Lighthaul game and web game: a seed names the same stations everywhere
 * The dilation is real physics - exact time dilation, honest rocketry in rapidity
 
