@@ -316,13 +316,14 @@ static GPoint proj_of(const Proj *p, int idx) {
 // ---------------------------------------------------------------------------
 // Chrome budget shared by the map and the info overlay that sits on it.
 // Chart mode's gauge is a 10px activity trace instead of a 2px fuel line,
-// so its top chrome runs 8px deeper.
+// so its top chrome runs deeper — but the tall rects (emery) have slack
+// under their big clock, so they pay half and the map keeps the rest.
 static void chrome_metrics(GRect b, int *top_h, int *bot_h, int *inset) {
   bool round = IS_ROUND, compact = IS_COMPACT(b);
   *top_h = round ? 48 : (compact ? 50 : 60);
   *bot_h = round ? 62 : (compact ? 36 : 50);
   *inset = round ? 24 : 0;
-  if (chart_mode()) *top_h += 8;
+  if (chart_mode()) *top_h += (round || compact) ? 8 : 4;
 }
 
 static void draw_map(GContext *ctx, GRect b) {
@@ -398,6 +399,7 @@ static void draw_map(GContext *ctx, GRect b) {
     // short ticks each 5 minutes — orange rides on plain black otherwise.
     // (B&W skips the ruler: white ticks would read as activity.)
     graphics_context_set_fill_color(ctx, COL_FAINT);
+    graphics_fill_rect(ctx, GRect(gx0, gy0, gw, 1), 0, GCornerNone);   // ceiling
     for (int i = 0; i < 60; i++) {
       int wall = (s_min + 1 + i) % 60;
       if (wall % 5) continue;
