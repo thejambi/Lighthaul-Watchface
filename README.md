@@ -18,38 +18,68 @@ progression over the day takes its place.
 
 ## The face
 
-- **Map** — the docked star chart. Big clock + date up top, a thin gold fuel
-  gauge, `@station $credits ×deliveries` vitals, and the minute's contract on
-  the bottom panel. The gold route sweeps to a new offer every minute.
+- **Map** — the docked star chart. Big clock + date up top, the minute's
+  contract on the bottom panel, and the gold route sweeping to a new offer
+  every minute. Both ends of that route name themselves on the map: the
+  station you're docked at in gold, the minute's target in cyan. Each label
+  picks from four spots around its marker, scored against the map edges, the
+  route line, and the other label — so a name never lands on the road it
+  describes. The panel's top edge is the fuel gauge: gold as far as the tank
+  is full, faint the rest of the way, right where the contract it has to
+  feed can see it.
 - **Flight** (on the bell) — the run replayed as a cutscene: UNIVERSE and
   SHIP clocks ticking at their true relative rates.
 - **Results** — pay, times, vignettes, license moments.
 - **Day summary** — first glance after midnight: yesterday's closing rank,
   records broken, streak.
-- **Tap/shake** — a stats panel pops over the map (toggleable in settings):
-  rank, failures, max gamma, universe time, streak, records — the clock and
-  contract chrome stay visible around it.
+- **Tap/shake** — one gesture, two possible jobs. With the info overlay on
+  (the default), a shake pops a stats panel over the map: rank, failures,
+  max gamma, universe time, streak, records, and last night's sleep — the
+  clock and contract chrome stay visible around it. Turn the overlay off and
+  the same shake instead peeks sleep for six seconds in the pulse's slot.
+  Never both: the card would only cover the peek.
 
 If the face wasn't running (other watchface, watch off), missed bells are
 simulated silently on return — the day's state always matches the time of
 day, and daily-seed pilots stay comparable.
 
-## Chart-only mode
+## Health, and chart-only mode
 
-For a quieter wrist there's a second face mode: the star chart without the
+These are two independent switches, not one either/or.
+
+**Health data** puts your body's numbers on the face. On the tall screens
+(Emery) they cost the game nothing: a corner grid pairs three health rows
+against three day rows across a hairline —
+
+```
+10:49   8,842 | MON
+         6.3 km | 27
+         68 bpm | 74°
+```
+
+— steps, distance, and pulse flush right against the rule, weekday, date,
+and temperature flush left from it. Everything the game had to say is still
+said: the station names itself on the map, the ledger rides the contract's
+flavor line, and the fuel gauge moved to the panel's top edge. On the
+smaller screens there isn't room for that, so health takes the line above
+the gauge as it always did. Sleep has no standing slot anywhere — it's what
+the shake is for.
+
+**Chart-only mode** is the quieter wrist: the star chart without the
 economy. Ports still rotate every minute and the ship still hops at every
-bell (flight cutscene included), but no pay, credits, or fuel are shown —
-the freed text carries your steps and distance, the vitals line shows your
-heart rate where the ledger was (and, before 10am, last night's sleep as
-`7h42m`), and tap brings a health card instead of the ledger. The gold gauge
-becomes **the sparkline** — a minute-by-minute trace of your past hour: one
+bell (flight cutscene included), but no pay, credits, or fuel are shown, and
+the bottom panel becomes a plain identity card — `@station` over the
+minute's target and its distance. The simulation keeps running underneath,
+so the career is never lost.
+
+Turn health on and the gold gauge becomes **the sparkline** — a
+minute-by-minute trace of your past hour: one
 x-pixel-column per minute, activity as the height, area under the curve
 filled gold, capped by a gray ceiling line with 5-minute ruler ticks and a
 full-height mark at the hour boundary. A glance shows the shape of your
 hour — when you last got up, and for how long; a bump touching the ceiling
 is a full minute of solid walking. (Daily step-goal progress lives on the
-tap card.) The simulation keeps running silently underneath, so you can
-switch modes any time without losing the career.
+tap card.)
 
 The sparkline inherits three hard-won lessons from
 [ActiveHour](https://github.com/thejambi): minute-history records can be
@@ -61,7 +91,8 @@ data, since the emulator has none.
 
 ## Settings (Clay, no hosted page)
 
-Face mode (full game / chart only), run cadence, dispatch strategy (selected /
+Face mode (full game / chart only), health data on/off, run cadence,
+dispatch strategy (selected /
 selected-with-fallback / best pay / safest), cutscene verbosity, auto-upgrade
 strategy, daily vs fixed seed, date format, battery & comms indicators, vibes
 (always silent in Quiet Time), and weather.

@@ -42,7 +42,32 @@ static void fmt_time(char *buf, size_t cap) {
 
 static double ease(double t) { return t * t * (3 - 2 * t); }   // smoothstep
 
+// Two independent axes now: chart_mode() says whether the economy is on
+// screen, health_on() says whether the body's numbers are. On tall rects
+// they no longer compete — health lives in the top corner grid.
 static bool chart_mode(void) { return g_cfg.face_mode == FMODE_CHART; }
+static bool health_on(void) { return g_cfg.show_health; }
+// Tall rects — emery alone today; gabbro is round despite its 260px — carry
+// health in the corner grid beside the date. Everything else still trades
+// the line above the gauge for it.
+#define IS_GRID(b) (!IS_ROUND && !IS_COMPACT(b))
+
+// The shake peek: sleep is the one figure the face never shows standing, so
+// it borrows the pulse's slot for a few seconds when you flick your wrist.
+#define SLEEP_PEEK_MS 6000
+static time_t s_sleep_peek_at;
+static AppTimer *s_peek_timer;
+
+static bool sleep_peek(void) {
+  return s_sleep_peek_at != 0 &&
+         time(NULL) - s_sleep_peek_at < SLEEP_PEEK_MS / 1000;
+}
+
+static void peek_expire(void *ctx) {
+  s_peek_timer = NULL;
+  s_sleep_peek_at = 0;
+  if (s_layer) layer_mark_dirty(s_layer);
+}
 
 // ---------------------------------------------------------------------------
 // Health — chart mode trades the economy readouts for the pilot's own body.
@@ -69,12 +94,6 @@ static int walked_m_today(void) {
   return 6300;
 #endif
   return (int)health_service_sum_today(HealthMetricWalkedDistanceMeters);
-}
-static int kcal_today(void) {
-#ifdef DEV_FAKE_HEALTH
-  return 312;
-#endif
-  return (int)health_service_sum_today(HealthMetricActiveKCalories);
 }
 static int sleep_secs(void) {
 #ifdef DEV_FAKE_HEALTH
@@ -173,7 +192,6 @@ static void health_deinit(void) { health_service_events_unsubscribe(); }
 #else
 static int steps_today(void)    { return 0; }
 static int walked_m_today(void) { return 0; }
-static int kcal_today(void)     { return 0; }
 static int step_goal(void)      { return 10000; }
 static int hr_bpm(void)         { return 0; }
 static int sleep_secs(void)     { return 0; }
@@ -353,10 +371,25 @@ static GPoint proj_of(const Proj *p, int idx) {
 // under their big clock, so they pay half and the map keeps the rest.
 static void chrome_metrics(GRect b, int *top_h, int *bot_h, int *inset) {
   bool round = IS_ROUND, compact = IS_COMPACT(b);
-  *top_h = round ? 48 : (compact ? 50 : 60);
+  // Tall rects: the corner grid runs to y=46, and the sparkline (when health
+  // is on) takes the 10px below it — so 56 with health, 48 without. The
+  // fuel gauge no longer lives up here; it rides the panel divider.
+  *top_h = round ? 48 : (compact ? 50 : (health_on() ? 56 : 48));
   *bot_h = round ? 62 : (compact ? 36 : 50);
   *inset = round ? 24 : 0;
-  if (chart_mode()) *top_h += (round || compact) ? 8 : 4;
+  if (health_on() && (round || compact)) *top_h += 8;
+}
+
+// how badly a label box sits on the route: the line sampled at nine points
+static int route_cross(GRect r, GPoint a, GPoint b) {
+  int s = 0;
+  for (int k = 0; k <= 8; k++) {
+    int qx = a.x + (b.x - a.x) * k / 8, qy = a.y + (b.y - a.y) * k / 8;
+    if (qx >= r.origin.x && qx < r.origin.x + r.size.w &&
+        qy >= r.origin.y && qy < r.origin.y + r.size.h)
+      s += 25;
+  }
+  return s;
 }
 
 static void draw_map(GContext *ctx, GRect b) {
@@ -380,51 +413,146 @@ static void draw_map(GContext *ctx, GRect b) {
                                                      : FONT_KEY_LECO_36_BOLD_NUMBERS),
                        GRect(2, -2, b.size.w - 46, compact ? 34 : 38),
                        GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
-    if (g_cfg.date_format != DATE_OFF) {
-      const char *l1 = g_cfg.date_format == DATE_DAYNUM ? WD[s_wday] : MO[s_mon];
-      snprintf(buf, sizeof buf, "%d", s_mday);
+    if (compact) {
+      if (g_cfg.date_format != DATE_OFF) {
+        const char *l1 = g_cfg.date_format == DATE_DAYNUM ? WD[s_wday] : MO[s_mon];
+        snprintf(buf, sizeof buf, "%d", s_mday);
+        graphics_context_set_text_color(ctx, COL_DIM);
+        graphics_draw_text(ctx, l1, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                           GRect(b.size.w - 44, -3, 40, 16),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+        graphics_context_set_text_color(ctx, GColorWhite);
+        graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
+                           GRect(b.size.w - 44, 10, 40, 20),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+      }
+    } else {
+      // --- the corner grid: three health rows facing three day rows across a
+      // hairline —  8,842 | SAT / 6.3 km | 25 / 68 bpm | 74°. The health
+      // column only appears when health is on; the day column always does,
+      // in the same place either way, so toggling health never moves the date.
+      GFont f14 = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+      GFont f14b = fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD);
+      int sep_x = b.size.w - 37;
+      int day_x = sep_x + 5, day_w = b.size.w - day_x - 2;
+      int r0 = 0, r1 = 14, r2 = 28;
+      if (g_cfg.date_format != DATE_OFF) {
+        const char *l1 = g_cfg.date_format == DATE_DAYNUM ? WD[s_wday] : MO[s_mon];
+        graphics_context_set_text_color(ctx, COL_DIM);
+        graphics_draw_text(ctx, l1, f14b, GRect(day_x, r0, day_w, 18),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+        snprintf(buf, sizeof buf, "%d", s_mday);
+        graphics_context_set_text_color(ctx, GColorWhite);
+        graphics_draw_text(ctx, buf, f14, GRect(day_x, r1, day_w, 18),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+      }
+      if (temp_fresh()) {
+        snprintf(buf, sizeof buf, "%d\xC2\xB0", (int)s_temp);
+        graphics_context_set_text_color(ctx, COL_DIM);
+        graphics_draw_text(ctx, buf, f14, GRect(day_x, r2, day_w, 18),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+      }
+      if (health_on()) {
+        graphics_context_set_stroke_color(ctx, COL_FAINT);
+        graphics_context_set_stroke_width(ctx, 1);
+        graphics_draw_line(ctx, GPoint(sep_x, 3), GPoint(sep_x, 44));
+        // every value flush right against the rule; steps drop their label,
+        // since the longest number deserves the room
+        GSize tmsz = graphics_text_layout_get_content_size(t1,
+            fonts_get_system_font(FONT_KEY_LECO_36_BOLD_NUMBERS),
+            GRect(0, 0, b.size.w, 40), GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentLeft);
+        int num_x = 2 + tmsz.w + 4;
+        int num_w = sep_x - 4 - num_x;
+        if (num_w < 12) num_w = 12;
+        int num_r = sep_x - 4;
+        graphics_context_set_text_color(ctx, COL_GOOD);
+        char v[16];
+        // Right-alignment by hand: measure, then draw left-aligned at
+        // (right edge - width). The renderer's own right-aligned layout
+        // misplaced interior glyphs when the box ran near its width.
+        #define GRID_ROW(str, font, row) do { \
+          GSize _s = graphics_text_layout_get_content_size((str), (font), \
+              GRect(0, 0, 200, 18), GTextOverflowModeTrailingEllipsis, \
+              GTextAlignmentLeft); \
+          int _x = num_r - _s.w; \
+          if (_x < num_x) _x = num_x; \
+          graphics_draw_text(ctx, (str), (font), GRect(_x, (row), _s.w + 6, 18), \
+              GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL); \
+        } while (0)
+        // Steps draw in GOTHIC_18_BOLD, not 14 — partly for presence, and
+        // partly because the 14-bold digit '4' has a broken advance that
+        // fuses it into its left neighbor ("8,842" mashed). 18-bold is clean.
+        GFont f18b = fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD);
+        fmt_thousands(v, sizeof v, steps_today());
+        GSize ssz = graphics_text_layout_get_content_size(v, f18b,
+            GRect(0, 0, 200, 22), GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentLeft);
+        if (ssz.w > num_w - 4)           // tight gap: the comma goes first
+          snprintf(v, sizeof v, "%d", steps_today());
+        GRID_ROW(v, f18b, r0 - 3);
+        char km[12];
+        fmt1(km, sizeof km, walked_m_today() / 1000.0);
+        snprintf(v, sizeof v, "%s km", km);
+        GRID_ROW(v, f14, r1);
+        int ss = sleep_peek() ? sleep_secs() : 0;
+        if (ss > 0) {                    // the shake peek rides the pulse's row
+          unsigned hh = ((unsigned)ss / 3600u) % 100u, mm = ((unsigned)ss / 60u) % 60u;
+          snprintf(v, sizeof v, "%u:%02u slp", hh, mm);
+          GRID_ROW(v, f14, r2);
+        } else {
+          int hr = hr_bpm();
+          if (hr > 0) {
+            snprintf(v, sizeof v, "%d bpm", hr);
+            GRID_ROW(v, f14, r2);
+          }
+        }
+        #undef GRID_ROW
+      }
+    }
+  }
+
+  // --- the line above the gauge. Tall rects don't use it at all: health sits
+  // in the corner grid, the ledger rides the contract panel, and the station
+  // names itself on the map. Smaller screens still trade it away for health.
+  int gh = health_on() ? 10 : 0;           // the sparkline's band, if any
+  if (!IS_GRID(b)) {
+    bool drew = false;
+    if (health_on()) {
+      char st[16], km[16], tail[16] = "";
+      fmt_thousands(st, sizeof st, steps_today());
+      fmt1(km, sizeof km, walked_m_today() / 1000.0);
+      int ss = sleep_peek() ? sleep_secs() : 0;
+      if (ss > 0) {
+        unsigned hh = ((unsigned)ss / 3600u) % 100u, mm = ((unsigned)ss / 60u) % 60u;
+        snprintf(tail, sizeof tail, "  %uh%02um", hh, mm);
+      } else {
+        int hr = hr_bpm();
+        if (hr > 0) snprintf(tail, sizeof tail, "  %dbpm", hr);
+      }
+      // the round screens are too narrow for the word "steps" — the bare
+      // number beside km and bpm says the same thing
+      if (round) snprintf(buf, sizeof buf, "%s  %skm%s", st, km, tail);
+      else snprintf(buf, sizeof buf, "%s steps  %skm%s", st, km, tail);
+      graphics_context_set_text_color(ctx, COL_GOOD);
+      drew = true;
+    } else if (!chart_mode()) {
+      snprintf(buf, sizeof buf, "$%ld  x%d", (long)g.credits, g.deliveries);
       graphics_context_set_text_color(ctx, COL_DIM);
-      graphics_draw_text(ctx, l1, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                         GRect(b.size.w - 44, compact ? -3 : 0, 40, 16),
-                         GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
-      graphics_context_set_text_color(ctx, GColorWhite);
-      graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD),
-                         GRect(b.size.w - 44, compact ? 10 : 14, 40, 20),
-                         GTextOverflowModeTrailingEllipsis, GTextAlignmentRight, NULL);
+      drew = true;
     }
+    if (drew)
+      graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                         GRect(inset, top_h - 16 - gh, b.size.w - 2 * inset, 16),
+                         GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
   }
 
-  // --- vitals: where you're docked — plus the ledger, or sleep and pulse
-  char nm[NAME_LEN];
-  station_short_name(g.station, nm, sizeof nm);
-  int gh = chart_mode() ? 10 : 2;          // gauge height below the vitals
-  if (chart_mode()) {
-    // before 10am the night still matters: last night's sleep rides along
-    char sl[16] = "";
-    int ss = s_hour < 10 ? sleep_secs() : 0;
-#ifdef DEV_FAKE_HEALTH
-    ss = sleep_secs();                     // dev: visible at any hour
-#endif
-    if (ss > 0) {
-      unsigned hh = ((unsigned)ss / 3600u) % 100u, mm = ((unsigned)ss / 60u) % 60u;
-      snprintf(sl, sizeof sl, "  %uh%02um", hh, mm);
-    }
-    int hr = hr_bpm();
-    if (hr > 0) snprintf(buf, sizeof buf, "@%s%s  %dbpm", nm, sl, hr);
-    else snprintf(buf, sizeof buf, "@%s%s", nm, sl);
-  } else {
-    snprintf(buf, sizeof buf, "@%s  $%ld  x%d", nm, (long)g.credits, g.deliveries);
-  }
-  graphics_context_set_text_color(ctx, COL_DIM);
-  graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                     GRect(inset, top_h - 16 - gh, b.size.w - 2 * inset, 16),
-                     GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter, NULL);
-
-  // --- the gold strip: fuel tank, or the past hour minute by minute — the
-  // area under the activity curve fills gold, the sky above stays gray
+  // --- the gold strip is the sparkline's alone now: the past hour minute by
+  // minute, the area under the activity curve filled gold. (The fuel tank
+  // moved to the panel divider, where the contract it feeds can see it.)
   int gx0 = round ? 40 : 2, gw = b.size.w - 2 * gx0;
   int gy0 = top_h - gh;
-  if (chart_mode()) {
+  if (health_on()) {
     int live = minute_steps_live();
     s_minsteps[s_min] = live > 255 ? 255 : live;
 #ifdef PBL_COLOR
@@ -449,14 +577,6 @@ static void draw_map(GContext *ctx, GRect b) {
       int hcol = 1 + st * (gh - 1) / cap;
       graphics_fill_rect(ctx, GRect(x, gy0 + gh - hcol, xe - x, hcol), 0, GCornerNone);
     }
-  } else {
-    float frac = g.fuel / tank_cap();
-    if (frac > 1) frac = 1;
-    if (frac < 0) frac = 0;
-    graphics_context_set_fill_color(ctx, COL_FAINT);
-    graphics_fill_rect(ctx, GRect(gx0, gy0, gw, gh), 0, GCornerNone);
-    graphics_context_set_fill_color(ctx, COL_GOLD);
-    graphics_fill_rect(ctx, GRect(gx0, gy0, (int)(gw * frac), gh), 0, GCornerNone);
   }
 
   GRect map_area = GRect(inset, top_h + 2, b.size.w - 2 * inset,
@@ -473,6 +593,72 @@ static void draw_map(GContext *ctx, GRect b) {
   graphics_context_set_stroke_color(ctx, COL_GOLD);
   graphics_context_set_stroke_width(ctx, 2);
   graphics_draw_line(ctx, here, dst);
+
+  // --- both map labels pick their spots before either is drawn, so the
+  // station's name can dodge the target's. Four candidates around each
+  // marker, scored against the frame, the route line (sampled), and — for
+  // the station — the target's chosen rect. Ties break toward the earlier
+  // candidate, which is the side facing away from the route.
+  #define LBL_W 62
+  #define LBL_H 16
+  GRect tl_rect = GRect(0, 0, 0, 0), hl_rect = GRect(0, 0, 0, 0);
+  GTextAlignment tl_align = GTextAlignmentLeft, hl_align = GTextAlignmentLeft;
+  bool label_here = oc.to != (int)g.station;
+  #define SCORE_FRAME(r) \
+    (((r).origin.x < map_area.origin.x - 2 || (r).origin.y < map_area.origin.y || \
+      (r).origin.x + (r).size.w > map_area.origin.x + map_area.size.w + 2 || \
+      (r).origin.y + (r).size.h > map_area.origin.y + map_area.size.h) ? 1000 : 0)
+  #define SCORE_ROUTE(r) route_cross((r), here, dst)
+  // the target's label prefers the side opposite the incoming route
+  {
+    GRect cand[4]; GTextAlignment al[4];
+    bool right_first = here.x <= dst.x;
+    cand[0] = right_first ? GRect(dst.x + 6, dst.y - 8, LBL_W, LBL_H)
+                          : GRect(dst.x - LBL_W - 6, dst.y - 8, LBL_W, LBL_H);
+    al[0]   = right_first ? GTextAlignmentLeft : GTextAlignmentRight;
+    cand[1] = right_first ? GRect(dst.x - LBL_W - 6, dst.y - 8, LBL_W, LBL_H)
+                          : GRect(dst.x + 6, dst.y - 8, LBL_W, LBL_H);
+    al[1]   = right_first ? GTextAlignmentRight : GTextAlignmentLeft;
+    cand[2] = GRect(dst.x - LBL_W / 2, dst.y - 21, LBL_W, LBL_H);
+    al[2]   = GTextAlignmentCenter;
+    cand[3] = GRect(dst.x - LBL_W / 2, dst.y + 7, LBL_W, LBL_H);
+    al[3]   = GTextAlignmentCenter;
+    int best = 0, best_score = 1 << 20;
+    for (int c = 0; c < 4; c++) {
+      int score = c + SCORE_FRAME(cand[c]) + SCORE_ROUTE(cand[c]);
+      if (score < best_score) { best_score = score; best = c; }
+    }
+    tl_rect = cand[best];
+    tl_align = al[best];
+  }
+  // the station's label then dodges the target's
+  if (label_here) {
+    GRect cand[4]; GTextAlignment al[4];
+    bool left_first = dst.x >= here.x;   // route leaves right → name goes left
+    cand[0] = left_first ? GRect(here.x - LBL_W - 6, here.y - 8, LBL_W, LBL_H)
+                         : GRect(here.x + 6, here.y - 8, LBL_W, LBL_H);
+    al[0]   = left_first ? GTextAlignmentRight : GTextAlignmentLeft;
+    cand[1] = left_first ? GRect(here.x + 6, here.y - 8, LBL_W, LBL_H)
+                         : GRect(here.x - LBL_W - 6, here.y - 8, LBL_W, LBL_H);
+    al[1]   = left_first ? GTextAlignmentLeft : GTextAlignmentRight;
+    cand[2] = GRect(here.x - LBL_W / 2, here.y + 7, LBL_W, LBL_H);
+    al[2]   = GTextAlignmentCenter;
+    cand[3] = GRect(here.x - LBL_W / 2, here.y - 21, LBL_W, LBL_H);
+    al[3]   = GTextAlignmentCenter;
+    int best = 0, best_score = 1 << 20;
+    for (int c = 0; c < 4; c++) {
+      GRect r = cand[c];
+      int score = c + SCORE_FRAME(r) + SCORE_ROUTE(r);
+      if (!(r.origin.x + r.size.w < tl_rect.origin.x ||
+            tl_rect.origin.x + tl_rect.size.w < r.origin.x ||
+            r.origin.y + r.size.h < tl_rect.origin.y ||
+            tl_rect.origin.y + tl_rect.size.h < r.origin.y))
+        score += 200;                    // sits on the target's label
+      if (score < best_score) { best_score = score; best = c; }
+    }
+    hl_rect = cand[best];
+    hl_align = al[best];
+  }
 
   // --- stations: every port is an offer now, so dots stay plain — only the
   // minute's target gets the cyan halo
@@ -506,17 +692,21 @@ static void draw_map(GContext *ctx, GRect b) {
       graphics_context_set_fill_color(ctx, GColorWhite);
       graphics_fill_circle(ctx, p, 2);
     }
-    if (is_target) {
+    // the two named dots: where the minute points, and where you're docked
+    if (is_target || (is_here && label_here)) {
       char tn[NAME_LEN];
       station_short_name(i, tn, sizeof tn);
-      int lx = p.x < b.size.w / 2 ? p.x + 6 : p.x - 66;
-      int ly = p.y < map_area.origin.y + 14 ? p.y + 4 : p.y - 16;
-      graphics_context_set_text_color(ctx, COL_CYAN);
+      graphics_context_set_text_color(ctx, is_target ? COL_CYAN : COL_GOLD);
       graphics_draw_text(ctx, tn, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                         GRect(lx, ly, 62, 16), GTextOverflowModeTrailingEllipsis,
-                         p.x < b.size.w / 2 ? GTextAlignmentLeft : GTextAlignmentRight, NULL);
+                         is_target ? tl_rect : hl_rect,
+                         GTextOverflowModeTrailingEllipsis,
+                         is_target ? tl_align : hl_align, NULL);
     }
   }
+  #undef SCORE_FRAME
+  #undef SCORE_ROUTE
+  #undef LBL_W
+  #undef LBL_H
 
   // --- comms / power, tucked into the map corners
   if (g_cfg.show_bt && !s_bt_ok) {
@@ -535,46 +725,79 @@ static void draw_map(GContext *ctx, GRect b) {
     graphics_fill_rect(ctx, GRect(bx + 2, by + 2, s_batt / 10, 3), 0, GCornerNone);
   }
 
-  // --- bottom panel: the minute's contract
+  // --- bottom panel: the minute's contract, or in chart mode the station
+  // you're docked at. The divider is the fuel gauge now — gold to the left
+  // of the tank's level, faint the rest of the way, right where the contract
+  // it has to feed can see it.
   int y = b.size.h - bot_h;
   int px = round ? 26 : 4;
   int pw = b.size.w - 2 * px;
   GTextAlignment align = round ? GTextAlignmentCenter : GTextAlignmentLeft;
-  graphics_context_set_stroke_color(ctx, COL_FAINT);
-  graphics_context_set_stroke_width(ctx, 1);
-  graphics_draw_line(ctx, GPoint(inset, y), GPoint(b.size.w - inset, y));
+  {
+    int lx0 = inset, lx1 = b.size.w - inset;
+    graphics_context_set_fill_color(ctx, COL_FAINT);
+    graphics_fill_rect(ctx, GRect(lx0, y, lx1 - lx0, chart_mode() ? 1 : 2),
+                       0, GCornerNone);
+    if (!chart_mode()) {
+      float frac = g.fuel / tank_cap();
+      if (frac > 1) frac = 1;
+      if (frac < 0) frac = 0;
+      graphics_context_set_fill_color(ctx, COL_GOLD);
+      graphics_fill_rect(ctx, GRect(lx0, y, (int)((lx1 - lx0) * frac), 2),
+                         0, GCornerNone);
+    }
+  }
 
   Contract *c = &oc;
-  char cn[NAME_LEN];
-  station_short_name(c->to, cn, sizeof cn);
-  snprintf(buf, sizeof buf, "%s > %s", c->type == 0 ? "CARGO" : "PAX", cn);
-  graphics_context_set_text_color(ctx, GColorWhite);
-  graphics_draw_text(ctx, buf,
-                     fonts_get_system_font(compact || round ? FONT_KEY_GOTHIC_14_BOLD
-                                                            : FONT_KEY_GOTHIC_18_BOLD),
-                     GRect(px, y - 2, pw, 20), GTextOverflowModeTrailingEllipsis, align, NULL);
+  GFont ftitle = fonts_get_system_font(compact || round ? FONT_KEY_GOTHIC_14_BOLD
+                                                        : FONT_KEY_GOTHIC_18_BOLD);
   int l2 = y + (compact || round ? 13 : 17);
-  if (!compact && !round) {
-    graphics_context_set_text_color(ctx, COL_DIM);
-    graphics_draw_text(ctx, c->what, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                       GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
-    l2 += 16;
-  }
-  // the temperature borrows the stats line's right corner on rect screens
-  int pw2 = pw - (temp_fresh() && !round ? 30 : 0);
   if (chart_mode()) {
-    // the route stays, the invoice goes: your own legs, not the ship's
-    char st[16], km[16];
-    fmt_thousands(st, sizeof st, steps_today());
-    fmt1(km, sizeof km, walked_m_today() / 1000.0);
-    if (round || compact)
-      snprintf(buf, sizeof buf, "%s steps  %skm", st, km);
-    else
-      snprintf(buf, sizeof buf, "%s steps  %skm  %dkcal", st, km, kcal_today());
-    graphics_context_set_text_color(ctx, COL_GOOD);
+    // no economy on screen: the panel says where you are and where the
+    // minute points, the way the sibling face does
+    char hn[NAME_LEN], cn[NAME_LEN];
+    station_short_name(g.station, hn, sizeof hn);
+    station_short_name(c->to, cn, sizeof cn);
+    snprintf(buf, sizeof buf, "@%s", hn);
+    graphics_context_set_text_color(ctx, GColorWhite);
+    graphics_draw_text(ctx, buf, ftitle, GRect(px, y - 2, pw, 20),
+                       GTextOverflowModeTrailingEllipsis, align, NULL);
+    snprintf(buf, sizeof buf, "> %s  %dly", cn, (int)(c->d + 0.5f));
+    graphics_context_set_text_color(ctx, COL_CYAN);
     graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                       GRect(px, l2, pw2, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
+                       GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis,
+                       align, NULL);
   } else {
+    char cn[NAME_LEN];
+    station_short_name(c->to, cn, sizeof cn);
+    snprintf(buf, sizeof buf, "%s > %s", c->type == 0 ? "CARGO" : "PAX", cn);
+    // the destination keeps the whole title line — it's the one thing the
+    // panel exists to say, and long station names were losing their tails
+    graphics_context_set_text_color(ctx, GColorWhite);
+    graphics_draw_text(ctx, buf, ftitle, GRect(px, y - 2, pw, 20),
+                       GTextOverflowModeTrailingEllipsis, align, NULL);
+    if (!compact && !round) {
+      // the ledger rides the flavor line's right end: a running total can
+      // afford to share with prose, where the destination could not
+      int what_w = pw;
+      if (IS_GRID(b)) {
+        char led[24];
+        snprintf(led, sizeof led, "$%ld  x%d", (long)g.credits, g.deliveries);
+        GFont f14 = fonts_get_system_font(FONT_KEY_GOTHIC_14);
+        GSize lsz = graphics_text_layout_get_content_size(led, f14,
+            GRect(0, 0, pw, 18), GTextOverflowModeTrailingEllipsis,
+            GTextAlignmentLeft);
+        graphics_context_set_text_color(ctx, COL_DIM);
+        graphics_draw_text(ctx, led, f14, GRect(px + pw - lsz.w, l2, lsz.w + 6, 16),
+                           GTextOverflowModeTrailingEllipsis, GTextAlignmentLeft, NULL);
+        what_w = pw - lsz.w - 6;
+      }
+      graphics_context_set_text_color(ctx, COL_DIM);
+      graphics_draw_text(ctx, c->what, fonts_get_system_font(FONT_KEY_GOTHIC_14),
+                         GRect(px, l2, what_w, 16), GTextOverflowModeTrailingEllipsis,
+                         align, NULL);
+      l2 += 16;
+    }
     RunPlan p = game_plan(c);
     bool ok = p.deadline_ok && p.aging_ok && p.retire_ok;
     if (round || compact)
@@ -586,9 +809,12 @@ static void draw_map(GContext *ctx, GRect b) {
                (int)(c->deadline + 0.5f), ok ? "OK" : "!!");
     graphics_context_set_text_color(ctx, ok ? COL_GOOD : COL_BAD);
     graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
-                       GRect(px, l2, pw2, 16), GTextOverflowModeTrailingEllipsis, align, NULL);
+                       GRect(px, l2, pw, 16), GTextOverflowModeTrailingEllipsis,
+                       align, NULL);
   }
-  if (temp_fresh() && !round) {
+  // the temperature keeps the panel's right corner only where the corner
+  // grid isn't carrying it already
+  if (temp_fresh() && !round && !IS_GRID(b)) {
     snprintf(buf, sizeof buf, "%d\xC2\xB0", (int)s_temp);
     graphics_context_set_text_color(ctx, COL_DIM);
     graphics_draw_text(ctx, buf, fonts_get_system_font(FONT_KEY_GOTHIC_14),
@@ -810,21 +1036,37 @@ static void draw_info_overlay(GContext *ctx, GRect b) {
   int hdr_h = round ? 16 : 20;
   char buf[96], t1[20], t2[20];
 
+  // sleep has no standing slot on the face, so wherever this card appears it
+  // gets a line of its own — that's what the shake is for
+  int slp = sleep_secs();
+
   if (chart_mode()) {
-    int goal = step_goal();
-    int pct = goal > 0 ? (int)((int64_t)steps_today() * 100 / goal) : 0;
-    if (pct > 999) pct = 999;
-    snprintf(buf, sizeof buf, "%d%% of daily avg", pct);
-    line(ctx, &y, buf, COL_GOLD, hdr_font, hdr_h);
-    fmt_thousands(t1, sizeof t1, steps_today());
-    fmt_thousands(t2, sizeof t2, goal);
-    snprintf(buf, sizeof buf, "%s / %s steps", t1, t2);
-    line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
-    snprintf(buf, sizeof buf, "%d active kcal", kcal_today());
-    line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
-    int hr = hr_bpm();
-    if (hr > 0) {
-      snprintf(buf, sizeof buf, "heart %d bpm", hr);
+    if (health_on()) {
+      int goal = step_goal();
+      int pct = goal > 0 ? (int)((int64_t)steps_today() * 100 / goal) : 0;
+      if (pct > 999) pct = 999;
+      snprintf(buf, sizeof buf, "%d%% of daily avg", pct);
+      line(ctx, &y, buf, COL_GOLD, hdr_font, hdr_h);
+      fmt_thousands(t1, sizeof t1, steps_today());
+      fmt_thousands(t2, sizeof t2, goal);
+      snprintf(buf, sizeof buf, "%s / %s steps", t1, t2);
+      line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
+      if (slp > 0) {
+        snprintf(buf, sizeof buf, "slept %uh%02um",
+                 ((unsigned)slp / 3600u) % 100u, ((unsigned)slp / 60u) % 60u);
+        line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
+      }
+      int hr = hr_bpm();
+      if (hr > 0) {
+        snprintf(buf, sizeof buf, "heart %d bpm", hr);
+        line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
+      }
+    } else {
+      char hn[NAME_LEN];
+      station_short_name(g.station, hn, sizeof hn);
+      line(ctx, &y, hn, COL_GOLD, hdr_font, hdr_h);
+      snprintf(buf, sizeof buf, "%d delivered  streak %dd",
+               g.deliveries, (int)g_sched.streak);
       line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
     }
     if (tall) {
@@ -846,12 +1088,18 @@ static void draw_info_overlay(GContext *ctx, GRect b) {
     snprintf(buf, sizeof buf, "best day $%ld", (long)g_rec.best_balance);
     line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh);
   }
+  if (tall && g_sched.prev_day_key) {
+    snprintf(buf, sizeof buf, "yesterday $%ld  x%d",
+             (long)g_sched.prev_balance, g_sched.prev_deliveries);
+    line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh);
+  }
+  // the pilot's own night, since the grid can't hold it standing
+  if (health_on() && slp > 0) {
+    snprintf(buf, sizeof buf, "slept %uh%02um",
+             ((unsigned)slp / 3600u) % 100u, ((unsigned)slp / 60u) % 60u);
+    line(ctx, &y, buf, COL_GOOD, FONT_KEY_GOTHIC_14, lh);
+  }
   if (tall) {
-    if (g_sched.prev_day_key) {
-      snprintf(buf, sizeof buf, "yesterday $%ld  x%d",
-               (long)g_sched.prev_balance, g_sched.prev_deliveries);
-      line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh);
-    }
     snprintf(buf, sizeof buf, "map: %s", g.seed);
     line(ctx, &y, buf, COL_FAINT, FONT_KEY_GOTHIC_14, lh);
   }
@@ -890,10 +1138,21 @@ static void tick_handler(struct tm *t, TimeUnits changed) {
   else if (s_layer) layer_mark_dirty(s_layer);
 }
 
+// One gesture, two possible jobs, decided by the info-overlay setting: with
+// the card on, a shake opens it (and the card carries sleep among its lines);
+// with the card off, the same shake peeks last night's sleep in place of your
+// pulse. Never both — the card would just cover the peek.
 static void tap_handler(AccelAxisType axis, int32_t dir) {
-  if (!g_cfg.tap_info) return;
-  if (s_mode == MODE_MAP) enter_card(MODE_INFO, INFO_MS);
-  else if (s_mode == MODE_INFO) { cancel_timer(); back_to_map(NULL); }
+  if (g_cfg.tap_info) {
+    if (s_mode == MODE_MAP) enter_card(MODE_INFO, INFO_MS);
+    else if (s_mode == MODE_INFO) { cancel_timer(); back_to_map(NULL); }
+    return;
+  }
+  if (!health_on() || s_mode != MODE_MAP) return;
+  s_sleep_peek_at = time(NULL);
+  if (s_peek_timer) app_timer_reschedule(s_peek_timer, SLEEP_PEEK_MS);
+  else s_peek_timer = app_timer_register(SLEEP_PEEK_MS, peek_expire, NULL);
+  if (s_layer) layer_mark_dirty(s_layer);
 }
 
 static void bt_handler(bool connected) {

@@ -21,6 +21,7 @@ static void defaults(void) {
   g_cfg.show_battery = true;
   g_cfg.show_bt = true;
   g_cfg.tap_info = true;
+  g_cfg.show_health = true;
 }
 
 // Clay sends selects as strings ("0","1",..) and toggles as small ints —
@@ -49,6 +50,7 @@ static void inbox(DictionaryIterator *it, void *ctx) {
   g_cfg.bt_vibe        = tup_int(it, MESSAGE_KEY_BTVibe, g_cfg.bt_vibe);
   g_cfg.tap_info       = tup_int(it, MESSAGE_KEY_TapInfo, g_cfg.tap_info);
   g_cfg.weather_on     = tup_int(it, MESSAGE_KEY_WeatherOn, g_cfg.weather_on);
+  g_cfg.show_health    = tup_int(it, MESSAGE_KEY_ShowHealth, g_cfg.show_health);
   Tuple *wt = dict_find(it, MESSAGE_KEY_WeatherTemp);   // phone-side fetch result
   if (wt) face_set_temp((int)wt->value->int32);
   Tuple *t = dict_find(it, MESSAGE_KEY_FixedSeed);
@@ -73,7 +75,15 @@ void settings_init(void (*cb)(bool seed_changed)) {
   if (n > 0 && n <= (int)sizeof g_cfg) {
     Settings tmp = g_cfg;
     persist_read_data(KEY_SETTINGS, &tmp, n);
-    if (tmp.version == SETTINGS_VERSION) g_cfg = tmp;
+    if (tmp.version == SETTINGS_VERSION) {
+      g_cfg = tmp;
+      // Upgrading from before health was its own axis: the blob stops short
+      // of show_health, so the short read leaves the default standing. Chart
+      // mode used to *mean* health, and game mode used to mean none — honor
+      // what the wearer already chose instead of the new default.
+      if (n <= (int)offsetof(Settings, show_health))
+        g_cfg.show_health = (g_cfg.face_mode == FMODE_CHART);
+    }
   }
   app_message_register_inbox_received(inbox);
   app_message_open(512, 64);

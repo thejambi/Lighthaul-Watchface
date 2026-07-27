@@ -28,6 +28,11 @@ typedef struct {
   bool show_signposts, leading_zero, show_battery, show_bt, bt_vibe;
   bool tap_info;                 // tap/shake opens the map info overlay
   bool weather_on;               // corner temp; the location prompt gate
+  // Health is its own axis now, not a consequence of face_mode: on tall
+  // screens the corner grid carries the body's numbers alongside the game's.
+  // Saves written before this field existed stop short of it — see
+  // settings_init(), which infers it from face_mode rather than reading zero.
+  bool show_health;
 } Settings;
 
 extern Settings g_cfg;

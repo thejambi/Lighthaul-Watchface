@@ -18,11 +18,18 @@ module.exports = [
         messageKey: 'FaceMode',
         defaultValue: '0',
         label: 'Face mode',
-        description: 'Chart only hides the economy — no pay, credits, or fuel. The map still lives: ports rotate every minute, the ship hops at every bell, and the freed text shows your steps, distance, and heart rate.',
+        description: 'Chart only hides the economy — no contracts, pay, credits, or fuel. The map still lives: ports rotate every minute and the ship hops at every bell.',
         options: [
           { label: 'Full game', value: '0' },
           { label: 'Chart only', value: '1' }
         ]
+      },
+      {
+        type: 'toggle',
+        messageKey: 'ShowHealth',
+        defaultValue: true,
+        label: 'Health data',
+        description: 'Your steps, distance, and pulse, with the past hour of movement drawn as a sparkline. On the larger screens these sit in the top corner beside the date and never cost the game a thing; on smaller ones they take the line above the gauge. Shake for last night\'s sleep.',
       },
       {
         type: 'select',
@@ -144,7 +151,7 @@ module.exports = [
         messageKey: 'TapInfo',
         defaultValue: true,
         label: 'Tap for info overlay',
-        description: 'Tap or flick the wrist to pop a stats panel over the map.'
+        description: 'Tap or flick the wrist to pop a stats panel over the map. Turn this off and the same shake peeks last night\'s sleep in place of your pulse instead.'
       }
     ]
   },
