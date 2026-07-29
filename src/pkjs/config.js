@@ -168,7 +168,7 @@ module.exports = [
         messageKey: 'TapInfo',
         defaultValue: true,
         label: 'Tap for info overlay',
-        description: 'Tap or flick the wrist to pop a stats panel over the map. Turn this off and the same shake peeks last night\'s sleep in place of your pulse instead.'
+        description: 'Tap or flick the wrist to pop a stats panel over the map.'
       }
     ]
   },

@@ -8,7 +8,8 @@ If the face wasn't running, missed runs are simulated on return, so the day's st
 
 * Time, date, battery, comms, and a fuel gauge, all watchface-proper - and both ends of the route name themselves on the map, dodging each other and the line between them
 * Health data alongside the game, not instead of it: steps, distance, and pulse sit in the top corner beside the date, and the gauge becomes a minute-by-minute trace of your past hour. On the big screens (Pebble Time 2) they cost the game nothing at all
-* Tap or flick your wrist for a stats panel: rank, gamma, streak, records, last night's sleep - or turn the panel off and the same shake peeks your sleep where your pulse sits
+* Last night's sleep takes the step slot each morning - "7h 42m" - and hands it back to your step count once you're up and moving, at a wake threshold you set
+* Tap or flick your wrist for a stats panel: rank, gamma, streak, records
 * Dispatch strategy, run cadence, cutscene verbosity, auto-outfitting, vibes - all configurable, always silent in Quiet Time
 * Chart-only mode: the living map without the economy - no contracts, pay, or credits, just where you are and where the minute points
 * Same worldgen as the Lighthaul game and web game: a seed names the same stations everywhere

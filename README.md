@@ -32,12 +32,9 @@ progression over the day takes its place.
 - **Results** — pay, times, vignettes, license moments.
 - **Day summary** — first glance after midnight: yesterday's closing rank,
   records broken, streak.
-- **Tap/shake** — one gesture, two possible jobs. With the info overlay on
-  (the default), a shake pops a stats panel over the map: rank, failures,
-  max gamma, universe time, streak, records, and last night's sleep — the
-  clock and contract chrome stay visible around it. Turn the overlay off and
-  the same shake instead peeks sleep for six seconds in the pulse's slot.
-  Never both: the card would only cover the peek.
+- **Tap/shake** — a stats panel pops over the map (toggleable in settings):
+  rank, failures, max gamma, universe time, streak, records — the clock and
+  contract chrome stay visible around it.
 
 If the face wasn't running (other watchface, watch off), missed bells are
 simulated silently on return — the day's state always matches the time of
@@ -70,9 +67,12 @@ that first row reads `7h 42m` instead of a step count — no label, since the
 shape can only mean one thing. Once you're up and moving, steps take the
 row back for the rest of the day. Same font, same baseline, so the slot
 doesn't jump when it flips. With no sleep recorded there's nothing to show,
-so steps simply keep the row. The shake still peeks sleep afterwards, but
-only once the row has stopped showing it — a peek that echoed what was
-already on screen would be no peek at all.
+so steps simply keep the row.
+
+That's the whole of sleep on this face, deliberately. It appears in the
+morning, when it's the number you care about, and then gets out of the way
+for the one that matters next. Wanting it back at 4pm is a deeper dig, and
+the Pebble Health app is already good at those.
 
 **Chart-only mode** is the quieter wrist: the star chart without the
 economy. Ports still rotate every minute and the ship still hops at every

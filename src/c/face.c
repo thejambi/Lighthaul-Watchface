@@ -52,23 +52,6 @@ static bool health_on(void) { return g_cfg.show_health; }
 // the line above the gauge for it.
 #define IS_GRID(b) (!IS_ROUND && !IS_COMPACT(b))
 
-// The shake peek: sleep is the one figure the face never shows standing, so
-// it borrows the pulse's slot for a few seconds when you flick your wrist.
-#define SLEEP_PEEK_MS 6000
-static time_t s_sleep_peek_at;
-static AppTimer *s_peek_timer;
-
-static bool sleep_peek(void) {
-  return s_sleep_peek_at != 0 &&
-         time(NULL) - s_sleep_peek_at < SLEEP_PEEK_MS / 1000;
-}
-
-static void peek_expire(void *ctx) {
-  s_peek_timer = NULL;
-  s_sleep_peek_at = 0;
-  if (s_layer) layer_mark_dirty(s_layer);
-}
-
 // ---------------------------------------------------------------------------
 // Health — chart mode trades the economy readouts for the pilot's own body.
 // Values are peeked at draw time; the minute tick is refresh enough.
@@ -508,7 +491,11 @@ static void draw_map(GContext *ctx, GRect b) {
         GSize ssz = graphics_text_layout_get_content_size(v, f18b,
             GRect(0, 0, 200, 22), GTextOverflowModeTrailingEllipsis,
             GTextAlignmentLeft);
-        if (ssz.w > num_w - 4) {         // tight gap: shed the separator
+        // Sleep is only six characters and right-aligned against the rule,
+        // so it may sit a little closer to the clock than a step count
+        // would — otherwise "7h 42m" loses its space on wide clock digits
+        // and the format flickers as the minutes change.
+        if (ssz.w > num_w - (slp_slot ? 0 : 4)) {
           if (slp_slot) snprintf(v, sizeof v, "%uh%02um",
               ((unsigned)sleep_secs() / 3600u) % 100u,
               ((unsigned)sleep_secs() / 60u) % 60u);
@@ -521,19 +508,10 @@ static void draw_map(GContext *ctx, GRect b) {
         fmt1(km, sizeof km, walked_m_today() / 1000.0);
         snprintf(v, sizeof v, "%s km", km);
         GRID_ROW(v, f14, r1);
-        // the peek only has something to say once the step slot has stopped
-        // showing the night itself
-        int ss = (sleep_peek() && !slp_slot) ? sleep_secs() : 0;
-        if (ss > 0) {                    // the shake peek rides the pulse's row
-          unsigned hh = ((unsigned)ss / 3600u) % 100u, mm = ((unsigned)ss / 60u) % 60u;
-          snprintf(v, sizeof v, "%u:%02u slp", hh, mm);
+        int hr = hr_bpm();
+        if (hr > 0) {
+          snprintf(v, sizeof v, "%d bpm", hr);
           GRID_ROW(v, f14, r2);
-        } else {
-          int hr = hr_bpm();
-          if (hr > 0) {
-            snprintf(v, sizeof v, "%d bpm", hr);
-            GRID_ROW(v, f14, r2);
-          }
         }
         #undef GRID_ROW
       }
@@ -550,14 +528,8 @@ static void draw_map(GContext *ctx, GRect b) {
       char st[16], km[16], tail[16] = "";
       bool slp_slot = sleep_in_step_slot();
       fmt1(km, sizeof km, walked_m_today() / 1000.0);
-      int ss = (sleep_peek() && !slp_slot) ? sleep_secs() : 0;
-      if (ss > 0) {
-        unsigned hh = ((unsigned)ss / 3600u) % 100u, mm = ((unsigned)ss / 60u) % 60u;
-        snprintf(tail, sizeof tail, "  %uh%02um", hh, mm);
-      } else {
-        int hr = hr_bpm();
-        if (hr > 0) snprintf(tail, sizeof tail, "  %dbpm", hr);
-      }
+      int hr = hr_bpm();
+      if (hr > 0) snprintf(tail, sizeof tail, "  %dbpm", hr);
       // the round screens are too narrow for the word "steps" — the bare
       // number beside km and bpm says the same thing. Sleep never carries a
       // label either: "6h 32m" can only be one thing.
@@ -1071,10 +1043,6 @@ static void draw_info_overlay(GContext *ctx, GRect b) {
   int hdr_h = round ? 16 : 20;
   char buf[96], t1[20], t2[20];
 
-  // sleep has no standing slot on the face, so wherever this card appears it
-  // gets a line of its own — that's what the shake is for
-  int slp = sleep_secs();
-
   if (chart_mode()) {
     if (health_on()) {
       int goal = step_goal();
@@ -1086,11 +1054,6 @@ static void draw_info_overlay(GContext *ctx, GRect b) {
       fmt_thousands(t2, sizeof t2, goal);
       snprintf(buf, sizeof buf, "%s / %s steps", t1, t2);
       line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
-      if (slp > 0) {
-        snprintf(buf, sizeof buf, "slept %uh %um",
-                 ((unsigned)slp / 3600u) % 100u, ((unsigned)slp / 60u) % 60u);
-        line(ctx, &y, buf, GColorWhite, FONT_KEY_GOTHIC_14, lh);
-      }
       int hr = hr_bpm();
       if (hr > 0) {
         snprintf(buf, sizeof buf, "heart %d bpm", hr);
@@ -1127,12 +1090,6 @@ static void draw_info_overlay(GContext *ctx, GRect b) {
     snprintf(buf, sizeof buf, "yesterday $%ld  x%d",
              (long)g_sched.prev_balance, g_sched.prev_deliveries);
     line(ctx, &y, buf, COL_DIM, FONT_KEY_GOTHIC_14, lh);
-  }
-  // the pilot's own night, since the grid can't hold it standing
-  if (health_on() && slp > 0) {
-    snprintf(buf, sizeof buf, "slept %uh %um",
-             ((unsigned)slp / 3600u) % 100u, ((unsigned)slp / 60u) % 60u);
-    line(ctx, &y, buf, COL_GOOD, FONT_KEY_GOTHIC_14, lh);
   }
   if (tall) {
     snprintf(buf, sizeof buf, "map: %s", g.seed);
@@ -1173,21 +1130,10 @@ static void tick_handler(struct tm *t, TimeUnits changed) {
   else if (s_layer) layer_mark_dirty(s_layer);
 }
 
-// One gesture, two possible jobs, decided by the info-overlay setting: with
-// the card on, a shake opens it (and the card carries sleep among its lines);
-// with the card off, the same shake peeks last night's sleep in place of your
-// pulse. Never both — the card would just cover the peek.
 static void tap_handler(AccelAxisType axis, int32_t dir) {
-  if (g_cfg.tap_info) {
-    if (s_mode == MODE_MAP) enter_card(MODE_INFO, INFO_MS);
-    else if (s_mode == MODE_INFO) { cancel_timer(); back_to_map(NULL); }
-    return;
-  }
-  if (!health_on() || s_mode != MODE_MAP) return;
-  s_sleep_peek_at = time(NULL);
-  if (s_peek_timer) app_timer_reschedule(s_peek_timer, SLEEP_PEEK_MS);
-  else s_peek_timer = app_timer_register(SLEEP_PEEK_MS, peek_expire, NULL);
-  if (s_layer) layer_mark_dirty(s_layer);
+  if (!g_cfg.tap_info) return;
+  if (s_mode == MODE_MAP) enter_card(MODE_INFO, INFO_MS);
+  else if (s_mode == MODE_INFO) { cancel_timer(); back_to_map(NULL); }
 }
 
 static void bt_handler(bool connected) {
