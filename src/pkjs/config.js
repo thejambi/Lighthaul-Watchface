@@ -29,7 +29,24 @@ module.exports = [
         messageKey: 'ShowHealth',
         defaultValue: true,
         label: 'Health data',
-        description: 'Your steps, distance, and pulse, with the past hour of movement drawn as a sparkline. On the larger screens these sit in the top corner beside the date and never cost the game a thing; on smaller ones they take the line above the gauge. Shake for last night\'s sleep.',
+        description: 'Your steps, distance, and pulse, with the past hour of movement drawn as a sparkline. On the larger screens these sit in the top corner beside the date and never cost the game a thing; on smaller ones they take the line above the gauge.',
+      },
+      {
+        type: 'toggle',
+        messageKey: 'ShowSleep',
+        defaultValue: true,
+        label: 'Show sleep time',
+        description: 'Before you get moving, the step slot shows last night\'s sleep as 6h 32m instead.'
+      },
+      {
+        type: 'slider',
+        messageKey: 'WakeThreshold',
+        defaultValue: 500,
+        label: 'Wake threshold',
+        description: 'Show sleep time until this many steps have been taken today.',
+        min: 0,
+        max: 2000,
+        step: 50
       },
       {
         type: 'select',

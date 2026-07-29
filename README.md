@@ -62,8 +62,17 @@ and temperature flush left from it. Everything the game had to say is still
 said: the station names itself on the map, the ledger rides the contract's
 flavor line, and the fuel gauge moved to the panel's top edge. On the
 smaller screens there isn't room for that, so health takes the line above
-the gauge as it always did. Sleep has no standing slot anywhere — it's what
-the shake is for.
+the gauge as it always did.
+
+**Sleep borrows the step slot**, the way ActiveHour does it: until you've
+passed the **wake threshold** (a settings slider, default 500 steps today),
+that first row reads `7h 42m` instead of a step count — no label, since the
+shape can only mean one thing. Once you're up and moving, steps take the
+row back for the rest of the day. Same font, same baseline, so the slot
+doesn't jump when it flips. With no sleep recorded there's nothing to show,
+so steps simply keep the row. The shake still peeks sleep afterwards, but
+only once the row has stopped showing it — a peek that echoed what was
+already on screen would be no peek at all.
 
 **Chart-only mode** is the quieter wrist: the star chart without the
 economy. Ports still rotate every minute and the ship still hops at every

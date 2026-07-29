@@ -39,6 +39,8 @@
       "BTVibe",
       "TapInfo",
       "ShowHealth",
+      "ShowSleep",
+      "WakeThreshold",
       "WeatherOn",
       "WeatherLoc",
       "WeatherUnit",
