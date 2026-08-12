@@ -397,7 +397,7 @@ static void draw_map(GContext *ctx, GRect b) {
   bool round = IS_ROUND, compact = IS_COMPACT(b);
   int top_h, bot_h, inset;
   chrome_metrics(b, &top_h, &bot_h, &inset);
-  char buf[96], t1[16];
+  static char buf[96], t1[16];
 
   // --- clock
   fmt_time(t1, sizeof t1);
@@ -854,7 +854,7 @@ static void draw_map(GContext *ctx, GRect b) {
 // FLIGHT — the twin-paradox cutscene, clock still on top
 // ---------------------------------------------------------------------------
 static void draw_flight(GContext *ctx, GRect b) {
-  char buf[64], t1[20], t2[20];
+  static char buf[64], t1[20], t2[20];
 
   graphics_context_set_fill_color(ctx, COL_FAINT);
   for (int i = 0; i < N_STARS; i++)
@@ -939,7 +939,7 @@ static int card_top(GContext *ctx, GRect b) {
   bool round = IS_ROUND, compact = IS_COMPACT(b);
   s_x0 = round ? (compact ? 28 : 34) : 6;
   s_w = b.size.w - 2 * s_x0;
-  char t1[16];
+  static char t1[16];
   fmt_time(t1, sizeof t1);
   graphics_context_set_text_color(ctx, COL_FAINT);
   graphics_draw_text(ctx, t1, fonts_get_system_font(FONT_KEY_GOTHIC_14),
@@ -955,7 +955,7 @@ static int card_top(GContext *ctx, GRect b) {
 static void draw_results(GContext *ctx, GRect b) {
   bool compact = IS_COMPACT(b);
   int lh = compact ? 14 : 16;
-  char buf[96], t1[20], t2[20];
+  static char buf[96], t1[20], t2[20];
   int y = card_top(ctx, b);
 
   line(ctx, &y, g_last.ok ? "DELIVERED" : "CONTRACT FAILED",
@@ -995,7 +995,7 @@ static void draw_results(GContext *ctx, GRect b) {
 static void draw_summary(GContext *ctx, GRect b) {
   bool compact = IS_COMPACT(b);
   int lh = compact ? 14 : 16;
-  char buf[96], t1[20];
+  static char buf[96], t1[20];
   int y = card_top(ctx, b);
 
   line(ctx, &y, "DAY COMPLETE", COL_GOLD, FONT_KEY_GOTHIC_28_BOLD, compact ? 26 : 30);
@@ -1041,7 +1041,7 @@ static void draw_info_overlay(GContext *ctx, GRect b) {
   bool tall = !compact;                  // emery/gabbro: room for two more lines
   const char *hdr_font = round ? FONT_KEY_GOTHIC_14_BOLD : FONT_KEY_GOTHIC_18_BOLD;
   int hdr_h = round ? 16 : 20;
-  char buf[96], t1[20], t2[20];
+  static char buf[96], t1[20], t2[20];
 
   if (chart_mode()) {
     if (health_on()) {
