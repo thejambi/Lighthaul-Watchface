@@ -153,11 +153,19 @@ static void fetch_minute_history(void) {
   int cur = t->tm_min;
   HealthMinuteData *md = malloc(60 * sizeof *md);
   if (!md) return;
-  time_t end = now, start = now - SECONDS_PER_HOUR;
+  // Whole minutes only. PebbleOS 4.42 and later return nothing at all for a
+  // start that falls mid-minute (coredevices/PebbleOS#2771), which left the
+  // hour blank on nearly every launch until the quarter-hour refetch, whose
+  // tick lands on :00. Each record is then placed by the time it came back
+  // with, not by its index: the watch may hold less than the full hour.
+  time_t this_min = now - now % SECONDS_PER_MINUTE;
+  time_t start = this_min - 59 * SECONDS_PER_MINUTE;
+  time_t end = this_min + SECONDS_PER_MINUTE;
   uint32_t nrec = health_service_get_minute_history(md, 60, &start, &end);
   for (uint32_t i = 0; i < nrec; i++) {
-    int idx = ((int)i + 1 + cur) % 60;
-    if (!md[i].is_invalid) s_minsteps[idx] = md[i].steps;
+    int ago = (int)((this_min - start) / SECONDS_PER_MINUTE) - (int)i;
+    if (ago < 0 || ago > 59 || md[i].is_invalid) continue;
+    s_minsteps[(cur - ago + 60) % 60] = md[i].steps;
   }
   free(md);
 }
